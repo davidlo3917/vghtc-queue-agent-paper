@@ -1,0 +1,90 @@
+%% abstract_ICEIB2027.tex: extended abstract for the ICEIB 2027 abstract submission, in the conference's
+%% Engineering Proceedings (MDPI) format: same class and front matter as main.tex in this folder.
+%% Two pages: about 500 words of body text, one table and one figure. Compile with pdfLaTeX; needs the Definitions/ folder.
+%% To stay within two pages it has no reference list and no back-matter declarations; those are in main.tex (the full paper).
+%% Every number is taken from ../main.tex; keep the two in step if the paper changes.
+\documentclass[engproc,extendedabstract,submit,moreauthors]{Definitions/mdpi}
+\firstpage{1}
+\makeatletter
+\setcounter{page}{\@firstpage}
+\makeatother
+\pubvolume{1}
+\issuenum{1}
+\articlenumber{0}
+\pubyear{2026}
+\copyrightyear{2026}
+\datereceived{ }
+\daterevised{ }
+\dateaccepted{ }
+\datepublished{ }
+
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17, /pgf/number format/assume math mode=true}
+\newcommand{\hospital}{Taichung Veterans General Hospital}
+\newcommand{\sysname}{Queue Agent}
+
+\Title{Quantile-Based Departure Time Recommendation for Outpatients Using Publicly Available Hospital Queue Display Data \textsuperscript{\dag}}
+
+\Author{Chih-Wei Lo *, Po-Jen Cheng and Chia-Chu Chang}
+\AuthorNames{Chih-Wei Lo, Po-Jen Cheng and Chia-Chu Chang}
+
+\address[1]{Degree Program of Artificial Intelligence, National Chung Hsing University, Taichung 402, Taiwan; iloveu.summer@smail.nchu.edu.tw (P.-J.C.); dorachang0402@gmail.com (C.-C.C.)}
+\corres{Correspondence: davidlo@smail.nchu.edu.tw}
+\firstnote{Presented at the 7th International Conference on Electronic Communications, Internet of Things and Big Data 2027 (ICEIB 2027), New Taipei, Taiwan, 23--25 April 2027.}
+
+%% Same abstract as main.tex in this folder (the template asks for about 100 words).
+\abstract{Outpatient visits are routine in Taiwan, yet hospital queue displays give no indication of when a patient should leave home. However, point prediction of the call time from public display data saturates: on five weeks of minute-level records from \hospital{}, only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. To address this, we propose \sysname{}, which notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. On eight unseen weekdays with all parameters fixed in advance, patients who need not leave before calling begins missed their turn in 3.5--5.1\% of cases at a 5\% target, and their mean wait after arrival fell from 109--164~min to 29--72~min.}
+
+\keyword{outpatient waiting time; queue display; quantile regression; gradient boosting; decision support}
+
+\begin{document}
+
+\section{Introduction}
+Outpatient visits are routine in Taiwan, and many medical centers publish a real-time queue display: for each room, the number being called, the last registered number and the count of checked-in patients. The display does not tell a patient when to leave home. Published wait-time predictors rely on internal hospital records, and the reminder tools we surveyed alert the user when a fixed count of numbers remains. This study examines what can be done with public display data alone, and replaces the prediction of a call time with the decision of whether the patient should leave now.
+
+\section{Materials and Methods}
+A collector queried the public endpoint behind the queue display of \hospital{} once a minute, the rate at which the page refreshes itself, and stored a row whenever a room's state changed. No login is needed and no patient identifier is present. From 22~October to 26~November 2026 it stored 369,371 display changes from 6,131 clinic sessions.
+
+For a patient holding number $N$ with travel time $T$, let $X_t$ be the minutes from time $t$ until the display first reaches $N$. Ten histogram gradient-boosting models are fitted to $\log X_t$ with the pinball loss, one per quantile level from 2\% to 95\%, on 64 features computed only from records before $t$. The proposed agent, \sysname{}, notifies the patient the first time a low quantile of $X_t$ no longer exceeds $T$; the level is tuned on validation days for target miss rates of 5\%, 10\% and 20\%. All settings were then frozen and applied once to eight weekdays never used in development (17--26~November; 1,916 sessions, 40,715 simulated patients, $T$ of 5--60~min). The baselines are arriving at opening time, deciding once at opening, and a tuned fixed threshold (``leave when $k$ numbers remain'').
+
+\section{Results}
+Point prediction saturates: only 48\% of a tuned model's predictions fall within $\pm$10~min, and about 70\% of the error arises in waits that contain a stall of 20~min or more. The decision rule holds on the unseen days (Table~\ref{tab:replay}). For patients who need not leave before the first call, the realized miss rates were 3.5--5.1\% at the 5\% target and 7.9--9.1\% at the 10\% target. The mean wait after arrival, which counts the wait after re-check-in for patients who missed their turn, was 29--72~min, against 53--79~min for deciding once at opening and 109--164~min for arriving at opening (Figure~\ref{fig:wait}). With both rules interpolated to an equal 10\% miss rate, the model's median idle wait was 6--13~min shorter than the fixed threshold's.
+
+\begin{table}[H]
+\caption{Miss rate (\%)/median idle wait (min) on the eight unseen weekdays, with settings fixed in advance.\label{tab:replay}}
+\begin{tabularx}{\textwidth}{lCCCCCC}
+\toprule
+ & \multicolumn{6}{c}{\textbf{Travel time $T$ (min)}} \\
+\textbf{Rule (target)} & \textbf{5} & \textbf{10} & \textbf{15} & \textbf{30} & \textbf{45} & \textbf{60} \\
+\midrule
+Threshold (5\%) & 4.4/34 & 3.0/46 & 6.1/42 & 4.8/55 & 3.1/70 & 3.9/72 \\
+Model (5\%) & 4.6/25 & 5.1/30 & 4.3/36 & 3.9/47 & 4.3/55 & 3.5/65 \\
+Threshold (10\%) & 6.1/31 & 10.5/30 & 9.0/36 & 6.6/50 & 7.1/58 & 8.4/62 \\
+Model (10\%) & 8.8/20 & 8.8/24 & 9.1/27 & 8.4/37 & 8.7/44 & 7.9/51 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth, height=4.2cm, ymin=0, ymax=180,
+ xlabel={Travel time $T$ (min)}, ylabel={Mean wait after arrival (min)}, xtick={5,10,15,30,45,60},
+ tick label style={font=\scriptsize}, label style={font=\scriptsize},
+ legend style={font=\scriptsize, at={(0.5,1.04)}, anchor=south, legend columns=3, draw=none}]
+\addplot[mark=square*, black] coordinates {(5,109)(10,115)(15,121)(30,136)(45,151)(60,164)};
+\addplot[mark=triangle*, black, dashed] coordinates {(5,53)(10,56)(15,56)(30,64)(45,71)(60,79)};
+\addplot[mark=*, black, thick] coordinates {(5,29)(10,34)(15,41)(30,53)(45,62)(60,72)};
+\legend{Arrive at opening, Decide once, Proposed (5\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{Mean wait after arrival on the eight unseen weekdays, including the wait after re-check-in for patients who missed their turn.\label{fig:wait}}
+\end{figure}
+
+\section{Conclusions}
+Public queue displays do not carry enough information to predict accurately when a patient will be called, but they carry enough to decide when to leave. The study is limited to one hospital, weekday daytime sessions, five weeks and simulated patients who leave at once and travel exactly $T$ minutes. Future work includes a field trial with real users and independent confirmation of the rule for patients who must leave before the first call.
+
+\begin{adjustwidth}{-\extralength}{0cm}
+\PublishersNote{}
+\end{adjustwidth}
+\end{document}

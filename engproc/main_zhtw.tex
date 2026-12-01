@@ -1,0 +1,447 @@
+% main_zhtw.tex: Traditional Chinese version in the MDPI Engineering Proceedings format (Engineering_proceedings_Template.docx).
+% Generated from ../main_zhtw.tex (IEEE format); the body text is the same. Compile with XeLaTeX.
+% The Definitions/ folder is MDPI's official LaTeX class and must stay next to this file.
+% Red [TODO: ...] items in the PDF need the authors' input before submission.
+\PassOptionsToPackage{protrusion=false,expansion=false}{microtype}
+\documentclass[engproc,proceedingpaper,submit,moreauthors]{Definitions/mdpi}
+\firstpage{1}
+\makeatletter
+\setcounter{page}{\@firstpage}
+\makeatother
+\pubvolume{1}
+\issuenum{1}
+\articlenumber{0}
+\pubyear{2026}
+\copyrightyear{2026}
+\datereceived{ }
+\daterevised{ }
+\dateaccepted{ }
+\datepublished{ }
+
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17, /pgf/number format/assume math mode=true}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}m{#1}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\usepackage{xeCJK}
+% Latin text: TeX Gyre Pagella, the Palatino clone that matches the MDPI class; Chinese: Noto Serif CJK TC.
+\setmainfont{TeX Gyre Pagella}
+\setCJKmainfont{Noto Serif CJK TC}[ItalicFont=Noto Serif CJK TC, BoldFont=Noto Serif CJK TC Bold, BoldItalicFont=Noto Serif CJK TC Bold, SlantedFont=Noto Serif CJK TC, SmallCapsFont=Noto Serif CJK TC]
+\setCJKsansfont{Noto Sans CJK TC}
+\setCJKmonofont{Noto Sans CJK TC}
+\floatname{algorithm}{演算法}
+\renewcommand{\algorithmicrequire}{\textbf{輸入：}}
+\AtBeginDocument{\renewcommand{\figurename}{圖}\renewcommand{\tablename}{表}}
+\newcommand{\hospital}{臺中榮民總醫院}
+\newcommand{\sysname}{Queue Agent}
+
+\Title{基於醫院公開看診燈號資料與分位數回歸之門診病人出門時間建議 \textsuperscript{\dag}}
+
+\Author{羅志緯 *、鄭博仁、張佳筑}
+\AuthorNames{羅志緯、鄭博仁、張佳筑}
+
+\address[1]{國立中興大學人工智慧學位學程，臺中 402，臺灣；iloveu.summer@smail.nchu.edu.tw（鄭博仁）；dorachang0402@gmail.com（張佳筑）}
+\corres{Correspondence: davidlo@smail.nchu.edu.tw}
+\firstnote{發表於 7th International Conference on Electronic Communications, Internet of Things and Big Data 2027 (ICEIB 2027)，臺灣新北，2027 年 4 月 23--25 日。}
+
+%% 範本要求摘要為一段、約 100 個英文字；完整的六句摘要見 ../main_zhtw.tex。
+\abstract{在臺灣，看門診是日常，但病人從醫院的看診燈號看不出自己幾點該出門。然而，只用公開燈號資料預測叫號時間，準確度有其上限：以\hospital{}五週、每分鐘一筆的紀錄來看，調校過的梯度提升模型只有 48\% 的預測落在 $\pm$10 分鐘內。為此，我們提出病人端的代理程式 \sysname{}：以梯度提升分位數回歸估計「最快還要多久輪到」，這個時間一旦不超過交通時間就通知病人出門。在事先固定所有參數、開發過程從未使用的 8 個平日，對於不必在開始叫號前就出門的病人，以 5\% 為目標時過號率為 3.5--5.1\%，到場後的平均等待由 109--164 分鐘降為 29--72 分鐘。}
+
+\keyword{門診候診時間；看診燈號；分位數回歸；梯度提升；決策支援}
+
+\begin{document}
+
+\section{緒論}
+% [G] General
+在臺灣，看門診是生活的一部分。2025 年國人平均每人門診就醫 16.32 次 \cite{nhi2025}，65 歲以上人口至 2026 年 10 月底已占 20.79\% \cite{moi2026}。\hospital{}和許多醫學中心一樣，在網站上提供即時看診燈號：每個診間顯示目前叫到的號碼、最後掛號的號碼與已報到的候診人數，每分鐘更新一次。
+
+% [H] However
+然而，燈號沒有回答病人想問的問題。病人想知道的是幾點該出門，才不會到場時已經過號，也不會提早好幾個小時空等。「還差幾號」並不可靠，原因有三，第~\ref{sec:obs} 節會以資料量化：沒報到的號碼會被跳過、同一診次越後面越慢、叫號常常停頓 20 分鐘以上。以真實診次重播，病人若用心算（還差幾號乘以約 3 分鐘）決定出門，有 47--77\% 會過號；若一開診就到場，平均要等約兩小時。
+
+% [I] In literature
+在文獻上，候診時間的告知由醫院至今仍常用的移動平均，進展到排隊理論的估計式 \cite{ang2016,senderovich2015}，再到以醫療資訊系統（HIS）紀錄訓練的機器學習模型 \cite{shin2024,guo2025}，以及為了避免低估而採用的分位數或非對稱損失模型 \cite{pak2021,shin2024}。在病人端，就我們調查所及，醫院 App 與第三方提醒工具都是在還差固定幾號時提醒使用者。
+
+% [J] Judgement
+各類方法各有所長，卻都不適用於在家等候的病人（表~\ref{tab:related}）。移動平均簡單，但容易低估。排隊模型與學習模型在看得到到達、優先順序與服務紀錄時很準確，但需要內部資料，而且每家醫院要各自訓練。它們處理不確定性，是為了避免把等待時間報得太短；出門的決定面對的卻是相反的風險：太晚出門就會過號。固定差幾號的提醒只用公開資料，卻沒有考慮速度、跳號與停頓。
+
+% [K] Keypoint
+本文探討只靠公開燈號資料能做到什麼程度。關鍵想法是不再預測號碼幾點被叫到，而是判斷病人現在該不該出門。本文有四項貢獻：(1) 蒐集一家醫院五週、每分鐘一筆的看診燈號資料，量化「還差幾號」為何不等於「前面還有幾個人」；(2) 指出以這類資料做點預測，受限的是資訊而不是模型；(3) 提出出門規則：拿剩餘時間的低分位數與交通時間比較，使分位數的高低成為控制過號率的旋鈕；(4) 在評估日之前固定所有參數，以重播評估此規則，並把決策邏輯實作成決定性的代理程式（同樣以重播驗證），對醫院的負載只有每分鐘一次查詢。
+
+% [L] List the organization
+第~\ref{sec:related} 節回顧相關研究，第~\ref{sec:scheme} 節說明提出的方法，第~\ref{sec:sim} 節報告實驗，第~\ref{sec:conclusion} 節為結論。
+
+\section{相關研究}\label{sec:related}
+\subsection{方法}
+% [M] Methods, from old to new and from simple to complex
+\textbf{移動平均。} 公布候診時間的醫院通常回報近期等待時間的移動平均。Ang 等人 \cite{ang2016} 與 Pak 等人 \cite{pak2021} 都以它為基準並加以改進。
+
+\textbf{排隊理論估計。}Ang 等人結合 Lasso 與流體模型估計式（Q-Lasso），在急診的均方誤差比最佳移動平均低 30\% 以上 \cite{ang2016}。Senderovich 等人從事件紀錄探勘排隊結構，預測多類別服務流程的延遲 \cite{senderovich2015}。Chocron 等人發現，即使標準假設不成立，排隊理論的預測仍與機器學習相當，而且常常更好 \cite{chocron2024}。
+
+\textbf{以 HIS 資料做機器學習。} 在門診方面，Shin 等人結合可解釋的機器學習與不易低估的非對稱損失 \cite{shin2024}。Guo 等人以 230,864 筆紀錄與排隊理論特徵訓練各任務的模型，發現排隊人數是最重要的預測因子 \cite{guo2025}。
+
+\textbf{不確定性與感受。}Pak 等人以分位數回歸處理病人對低估與高估感受不對稱的問題，使等待時間被嚴重低估的病人數減少 42\% \cite{pak2021}。Zhang 等人以實驗指出，告知病人的預期等待時間會改變滿意度 \cite{zhang2023}。
+
+\subsection{新趨勢與本文定位}
+% [N] New trend, novelty of the proposed scheme
+有兩個趨勢促成本文的設計。第一，預測由單一數值走向分布，風險導向的決策因而可行。第二，醫院逐漸對外公開即時狀態，不需要 HIS 權限的病人端工具因而可行。本文同樣使用分位數回歸 \cite{koenker1978}，但用在公開燈號資料上，並且以分布的下尾決定出門，與告知等待時間所用的上尾相反。就我們搜尋所及，尚未見到以公開看診燈號資料評估出門規則的研究。
+
+\subsection{比較}
+% [O] Organize: strengths and weaknesses in one table
+表~\ref{tab:related} 依所需資料、輸出、優點與缺點整理各類方法。
+
+\begin{table}[H]
+\caption{從在家等候的病人角度比較各類方法。}
+\label{tab:related}
+\begin{adjustwidth}{-\extralength}{0cm}
+\renewcommand{\arraystretch}{1.45}
+\begin{tabularx}{\fulllength}{P{2.9cm}P{2.2cm}P{2.8cm}P{3.7cm}L}
+\toprule
+\textbf{方法} & \textbf{所需資料} & \textbf{輸出} & \textbf{優點} & \textbf{缺點} \\
+\midrule
+移動平均 \cite{ang2016,pak2021} & 內部等待紀錄 & 近期平均等待 & 簡單、普遍採用 & 容易低估；沒有不確定性 \\
+排隊理論 \cite{ang2016,senderovich2015,chocron2024} & 內部事件紀錄 & 延遲估計 & 成本低；結構可解釋 & 需要到達與優先類別資料 \\
+以 HIS 做機器學習 \cite{shin2024,guo2025} & 內部 HIS 紀錄 & 預測等待時間 & 特徵豐富時準確 & 各院自行訓練；病人拿不到 \\
+分位數或非對稱損失 \cite{pak2021,shin2024} & 內部紀錄 & 上分位數或區間 & 避免低估等待 & 保護的是與出門相反的那一尾 \\
+固定差幾號的提醒 App & 公開燈號 & 還差 $k$ 號時提醒 & 用公開資料；容易理解 & 忽略速度、跳號與停頓 \\
+\textbf{本文} & \textbf{公開燈號} & \textbf{現在出門的判斷} & \textbf{過號率由分位數決定} & \textbf{單一醫院；模擬病人} \\
+\bottomrule
+\end{tabularx}
+\end{adjustwidth}
+\end{table}
+
+\section{提出之方法}\label{sec:scheme}
+\subsection{目標與問題定義}
+% [PA] Aim
+一筆訂閱是 $(s, N, T, q)$：診次 $s$（一個診間的一個半天）、病人的號碼 $N$、交通時間 $T$（分鐘）與目標過號率 $q$。令 $X_t$ 為從時間 $t$ 起，到診次 $s$ 的燈號第一次到達不小於 $N$ 的號碼為止的分鐘數。在 $t$ 收到通知的病人於 $t+T$ 到場；若 $X_t < T$ 即為過號，否則空等時間為 $X_t - T$。目標是只用通知時間 $\tau$ 以前的公開燈號紀錄來選定 $\tau$，使過號率 $\Pr(X_\tau < T)$ 接近 $q$，同時讓空等越短越好。
+
+\subsection{設計所依據的觀察}\label{sec:obs}
+% [PB] Based on / background / benefit
+蒐集程式每分鐘查詢一次燈號背後的公開端點（與網頁自動更新的頻率相同），只在診間狀態改變時存一筆：目前號碼、最後掛號號碼、已報到的候診人數、最近一次過號叫號、醫師與文字公告。查詢不需登入，資料中沒有病人識別資訊；同一頁面上另有以身分證號或病歷號查詢掛號的功能，本研究不使用。2026 年 10 月 22 日至 11 月 26 日共完成 27,611 次查詢（其中 30 次失敗），存下 6,131 個診次的 369,371 筆燈號變化。分析範圍是週間上午與下午的診次，排除全院休診與因颱風只提供部分服務的日子。
+
+有三項規律影響設計。除另外註明者外，都以截至 11 月 16 日的 3,887 個週間日間診次（111,052 次順號叫號）量測。
+
+\textbf{還差幾號不等於前面有幾個人。} 燈號會跳過沒報到的號碼。在還沒叫到的號碼中，已報到的比例中位數只有 16\%（第 90 百分位數 56\%；以同期間含夜診與週六在內的 4,014 個診次量測）。
+
+\textbf{速度不是常數。} 圖~\ref{fig:pace} 是診次各十分之一進度每跳一號所需的時間（相對於該診次的平均）。開頭的十分之一較慢，之後最快，再一路變慢；把診次的叫號分成三段，前段的中位數是每號 2.2 分鐘，後段是 4.3 分鐘（同樣的 4,014 個診次）。此外，7.6\% 的叫號間隔在 20 分鐘以上，每個診次約兩次。停頓多半不是診間沒人：40\% 的停頓期間診間正在叫過號的病人，只有 4\% 是現場沒有人在等。
+
+\textbf{過號的人會插回來。} 我們推估每 100 次順號叫號有 33 次過號叫號，17.6\% 的病人是經由過號叫號看到診。醫院的規定是過號者重新報到後等兩個順號；在我們的資料中，這段等待的中位數至少 14 分鐘（第 90 百分位數 36 分鐘），前面還有其他過號者時更久。因此過號的代價是時間，而不是看不到診，除非診次已經結束：20\% 的診次在公告中寫了最晚報到時間，其中 31\% 是開始叫號之後才公告。
+
+因此，狀態必須持續監看；過號的代價有限，所以訂一個小而明確的過號率是合理的目標；最晚報到時間也必須每分鐘重讀。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.62\textwidth, height=3.7cm, bar width=11pt, ymin=0, ymax=1.6,
+ xlabel={診次進度（十等分）}, ylabel={相對時間}, xtick={1,...,10},
+ tick label style={font=\scriptsize}, label style={font=\scriptsize}]
+\addplot[fill=gray!60] coordinates {(1,1.07)(2,0.61)(3,0.66)(4,0.82)(5,0.93)(6,1.03)(7,1.08)(8,1.14)(9,1.25)(10,1.45)};
+\end{axis}
+\end{tikzpicture}
+\caption{診次中不同位置每跳一號所需的時間，相對於該診次的平均（校準期間，10 月 22 日至 11 月 9 日）。}
+\label{fig:pace}
+\end{figure}
+
+\subsection{為何用低分位數}
+% [PC] Cure and why it works  [PM] Math proof
+假設比叫號早到 $u$ 分鐘的代價是 $c_e u$，晚到 $u$ 分鐘的代價是 $c_l u$。若在 $a$ 分鐘後到場，期望代價為
+\begin{equation}
+C(a) = c_e\,\mathbb{E}\big[(X_t-a)^+\big] + c_l\,\mathbb{E}\big[(a-X_t)^+\big].
+\label{eq:cost}
+\end{equation}
+
+\textbf{命題 1：}若 $X_t$ 的分布函數 $F_t$ 連續，則 $C$ 取得最小值的位置為
+\[
+a^\ast = F_t^{-1}\big(c_e/(c_e+c_l)\big).
+\]
+
+\textbf{證明：}對 式~\eqref{eq:cost} 微分得
+\[
+C'(a) = -c_e\,(1-F_t(a)) + c_l\,F_t(a),
+\]
+它對 $a$ 非遞減，且在 $F_t(a) = c_e/(c_e+c_l)$ 時為零。\hfill$\blacksquare$
+
+這是經典的報童問題解 \cite{arrow1951}。病人最快也要 $T$ 分鐘後才到得了，所以最佳做法是：$X_t$ 的 $p$ 分位數（$p = c_e/(c_e+c_l)$）一降到 $T$ 就出門。遲到的代價遠高於空等時，$p$ 很小；$c_l = 19\,c_e$ 時 $p = 5\%$。告知等待時間用的是分布的上尾 \cite{pak2021,shin2024}，出門的決定用的則是同一個分布的下尾。
+
+\textbf{備註：} 水準 $p$ 並不等於實際的過號率 $q$。規則每分鐘檢查一次、第一次成立就觸發，配適出來的分位數也不完美，所以實際過號率可能高於也可能低於名目水準：在測試週，$p = 5\%$ 於 $T=5$ 時過號率為 11.1\%，於 $T=60$ 時只有 3.7\%。因此我們在驗證日對每個目標 $q$ 與交通時間 $T$ 分別調整 $p$：水準約 2--4\% 時實際過號率接近 5\%，約 3.5--9\% 時接近 10\%。
+
+\subsection{系統設計與組成}
+% [PD] Design  [PE] Elements  [PG] Graph
+圖~\ref{fig:arch} 是系統設計。與既有研究的差別，在於由醫院內部的預測服務，轉為醫院外部的決策代理程式。組成有七項：(1) 蒐集程式，全院每分鐘只發出一次查詢；(2) 變化紀錄，以 SQLite 儲存燈號變化與公告；(3) 特徵產生器，只使用當下以前的紀錄；(4) 分位數模型；(5) 出門規則；(6) 領域規則，處理最晚報到時間、過號後重新排入與尚未開始叫號的診次；(7) 訂閱與通知。所有訂閱讀同一份紀錄，所以不論多少病人訂閱，醫院端都只看到每分鐘一次查詢。訂閱只保存通訊軟體的識別碼，結束時即清除。第 (1)--(6) 項與訂閱的儲存已經實作，並以重播過去的日子驗證；常駐迴圈與通訊軟體的介面尚未上線。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 5mm, >={Stealth[length=1.5mm]},
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=8mm, minimum width=21mm, inner sep=2pt}]
+\node[box] (disp) {公開看診\\燈號};
+\node[box, right=of disp] (col) {(1) 蒐集程式\\每分鐘 1 次查詢};
+\node[box, right=of col] (db) {(2) 變化紀錄\\(SQLite)};
+\node[box, below=of db] (feat) {(3) 特徵產生器\\只用 $\le t$ 的紀錄};
+\node[box, left=of feat] (qr) {(4) 分位數\\模型};
+\node[box, left=of qr] (rule) {(5) 出門規則\\$L \le T$？};
+\node[box, below=of rule] (ntf) {(7) 通知病人};
+\node[box, below=of qr] (dom) {(6) 領域規則};
+\node[box, below=of feat] (sub) {(7) 訂閱\\$(s, N, T, q)$};
+\draw[->] (disp) -- (col); \draw[->] (col) -- (db); \draw[->] (db) -- (feat);
+\draw[->] (feat) -- (qr); \draw[->] (qr) -- (rule); \draw[->] (rule) -- (ntf);
+\draw[->] (dom) -- (rule.south east); \draw[->] (sub) -- (feat);
+\end{tikzpicture}
+\caption{\sysname{} 的架構。編號對應正文中的各項組成。}
+\label{fig:arch}
+\end{figure}
+
+\subsection{公式}
+% [PF] Formulation
+\textbf{基準線。} 令 $c_t$ 為目前號碼，$n_{\max}$ 為最後掛號號碼。$X_t$ 的基準估計為
+\begin{equation}
+\hat{X}^{0}_t = m_b \; r_d \sum_{n=c_t+1}^{N} \kappa\!\left(n/n_{\max}\right),
+\label{eq:baseline}
+\end{equation}
+其中 $r_d$ 是該醫師在先前日子每號的平均分鐘數（沒有時退回科別中位數，再退回全院中位數），$\kappa$ 是圖~\ref{fig:pace} 的速度曲線，$m_b$ 是依距離 $N-c_t$ 分組（第 $b$ 組）的校準乘數，也就是校準資料中實際時間與預測時間比值的中位數。
+
+\textbf{分位數模型。} 分位數取 2、5、10、20、35、50、65、80、90、95\% 共 10 個水準；對每個水準 $p$，以 scikit-learn 的直方圖梯度提升模型（HistGradientBoostingRegressor）\cite{pedregosa2011} $f_p$ 配適 $\log X_t$，最小化 pinball 損失 \cite{koenker1978}
+\begin{equation}
+\rho_p(u) = u\,\big(p - \mathbf{1}[u<0]\big).
+\end{equation}
+64 個特徵都只用 $t$ 以前的紀錄計算：距離 $N-c_t$、基準估計 式~\eqref{eq:baseline}、時段、最近的叫號間隔與跳號、候診人數及其變化、醫師在先前日子的歷史，以及公告關鍵字。
+
+\textbf{下界。}$L_t(p)$ 在 10 個配適水準上等於 $\exp f_p$，在相鄰水準之間線性內插；低於 2\% 水準時，把 2\% 分位數乘上 0.25--0.75 的係數。還差超過 50 號時模型沒有訓練過，改用基準線乘上分位數乘數。
+
+\subsection{決策流程}
+% [PH] How the design goal is achieved  [PI] Implementation / interaction / pseudocode
+演算法~\ref{alg:tick} 在每次查詢時對每筆訂閱執行一次，圖~\ref{fig:flow} 是同一流程的流程圖。邏輯是決定性的，是否通知不由語言模型決定。有三條領域規則與出門規則互動。開始叫號之前，模型沒有即時狀態可依據，所以改查表 $E_q(N)$：以先前日子的資料，對每個號碼取「叫號時間減表定開診時間」的低百分位數。公告的最晚報到時間會強制病人及時出門。燈號到達或超過 $N$ 時，代理程式請病人進診間，或重新報到後等兩個順號。
+
+\begin{algorithm}[!htbp]
+\caption{\sysname{}：單一訂閱，每次查詢}
+\label{alg:tick}
+\begin{algorithmic}[1]
+\REQUIRE 訂閱 $(s, N, T, q)$；依 $(q, T)$ 調整好的水準 $p$；變化紀錄 $\mathcal{D}$
+\FOR{每個查詢時間 $t$}
+\IF{最近 5 分鐘沒有成功的查詢}
+\STATE 通知「資料延遲」一次；\textbf{continue}
+\ENDIF
+\STATE $c \leftarrow$ $\mathcal{D}$ 中診次 $s$ 的目前號碼
+\IF{$c \ge N$}
+\STATE 通知「輪到了」（尚未到場者：重新報到後等兩個順號）；\textbf{結束}
+\ENDIF
+\IF{尚未開始叫號}
+\STATE $L \leftarrow t_{\mathrm{open}} + E_q(N) - t$
+\ELSIF{$N - c > 50$}
+\STATE $L \leftarrow$ 水準 $p$ 的基準線分位數
+\ELSE
+\STATE $x \leftarrow$ 由 $\le t$ 的紀錄計算的特徵；$L \leftarrow$ 由 $x$ 算出的 $L_t(p)$
+\ENDIF
+\IF{尚未通知 \AND ($L \le T$ \OR $t + T \ge$ 公告的最晚報到時間)}
+\STATE 通知「現在出門」，附上 $c$、$N-c$ 與 $L$
+\ENDIF
+\STATE 至多送出兩則事件通知（醫師換人、速度異常、診次即將結束）
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Stealth[length=1.5mm]}, node distance=3.5mm and 6mm,
+ proc/.style={draw, rounded corners=1pt, align=center, minimum height=6mm, text width=43mm, inner sep=2pt},
+ dec/.style={draw, diamond, aspect=3.2, align=center, inner sep=0.5pt, text width=24mm},
+ act/.style={draw, rounded corners=1pt, align=center, minimum height=6mm, text width=17mm, inner sep=2pt}]
+\node[proc] (s) {每分鐘讀取最新燈號};
+\node[dec, below=of s] (d1) {超過 5 分鐘\\沒有新資料？};
+\node[act, right=of d1] (a1) {通知「資料延遲」};
+\node[dec, below=of d1] (d2) {燈號已到 $N$？};
+\node[act] (a2) at (d2 -| a1) {通知「輪到了」};
+\node[proc, below=of d2] (p) {計算下界 $L$：未開始叫號時查表；\\還差超過 50 號用基準線；其餘用模型};
+\node[dec, below=of p] (d3) {$L \le T$ 或將超過\\最晚報到時間？};
+\node[act] (a3) at (d3 -| a1) {通知「現在出門」};
+\draw[->] (s) -- (d1);
+\draw[->] (d1) -- node[above]{是} (a1);
+\draw[->] (d1) -- node[right]{否} (d2);
+\draw[->] (d2) -- node[above]{是} (a2);
+\draw[->] (d2) -- node[right]{否} (p);
+\draw[->] (p) -- (d3);
+\draw[->] (d3) -- node[above]{是} (a3);
+\draw[->] (d3.south) -- node[right]{否} ++(0,-3mm) -| ([xshift=-3mm]d3.west |- s.west) -- (s.west);
+\end{tikzpicture}
+\caption{單一訂閱每分鐘的決策流程（對應演算法~\ref{alg:tick}；事件通知從略）。}
+\label{fig:flow}
+\end{figure}
+
+\subsection{實例}
+% [PJ] Jump to an example
+以 11 月 25 日下午一個診次的重播為例，模擬病人拿 25 號，住處離醫院 5 分鐘。以 5\% 為目標時，代理程式在 13:53 通知出門，當時燈號是 11 號、下界約 4 分鐘；病人 13:58 到場，14:02 被叫到，空等 4 分鐘。心算會得到 $14 \times 3.2 \approx 45$ 分鐘，遠遠晚於實際叫號，因為診次前段速度快，而且會跳號。以 10\% 為目標時，通知在 13:58 送出（還差 11 號），病人晚到一分鐘：越晚通知等得越少，過號的機會也越高。
+
+\subsection{重點}
+% [PK] Key points  [PL] Later: how the simulation is done
+本方法把問題由預測改為決策，以分位數水準 $p$ 作為唯一的旋鈕，把醫院的規則明確寫入，而且只需要每分鐘一次公開查詢。第~\ref{sec:sim} 節以逐分鐘重播實際診次紀錄來評估。
+
+\section{模擬與結果}\label{sec:sim}
+\subsection{評估指標}
+% [Q] Quality and quantity: performance metrics
+點預測方面，我們報告絕對誤差的中位數與平均（MedAE、MAE），以及落在 $\pm$10 分鐘內的比例。決策方面報告三項：\textbf{過號率}，即病人到場時燈號已超過其號碼的比例；\textbf{空等時間}，即沒過號的病人從到場到被叫到的分鐘數；\textbf{到場後平均等待}，對過號的病人另計入重新報到後的等待（取上界：假設當天所有被叫到的過號病人都排在他前面）。
+
+\subsection{對照方法}
+% [R] Related methods to compare
+點預測比較：以速度為基礎的估計（全院速度、醫師歷史、該診次目前為止的速度與基準線 式~\eqref{eq:baseline}）、知道該診次真實平均速度的 oracle、採預設與調校後超參數的梯度提升，以及讀取最近 64 筆燈號變化的 GRU 與 Transformer 模型。決策比較：(a) 一開診就到場；(b) 開診時依還差幾號決定一次；(c) 以每號 3.2 分鐘心算；(d) 固定門檻「還差 $k$ 號就出門」，分為持續盯著網站與每 15 分鐘看一次；(e) 校準後基準線的低分位數；(f) 本文的模型。
+
+\subsection{模擬設定}
+% [S] Simulation setup
+點預測的題目在每個診次每 10 分鐘產生一次，涵蓋還差 1 到 50 號。訓練期為 10 月 22 日至 11 月 3 日，驗證期為 11 月 4--9 日，測試期為 11 月 10--16 日（1,260 個診次、186,647 題）。決策方面，模擬病人取每個診次每三個號碼中的一個；從第一次叫號起每分鐘評估一次，收到通知即出門，$T \in \{5, 10, 15, 30, 45, 60\}$ 分鐘後到場。測試週有 26,115 位模擬病人。由於開發過程中反覆看過測試週的結果，我們隨後把所有設定固定，只套用一次到 11 月 17--26 日（8 個平日、1,916 個診次、40,715 位模擬病人），模型則以截至 11 月 16 日的資料重新配適。除非另外說明，決策結果的對象是不必在第一次叫號前出門的病人：在測試週，$T=5$ 時占 95\%，$T=60$ 時占 59\%。
+
+\subsection{調整的參數}
+% [T] Tuning: which parameters were tuned
+超參數以 successive halving 從 54 組隨機設定（學習率、每棵樹的葉數、葉節點最小樣本數、$L_2$ 懲罰、特徵抽樣比例、是否取對數目標）中選出，並在驗證日提早停止。各分位數方法的水準 $p$ 與門檻 $k$ 都在驗證日決定：對 5\%、10\%、20\% 三個目標與每個交通時間，取過號率不超過目標的設定中最不保守的一個。
+
+\subsection{結果}
+% [U] Useful results
+\textbf{點預測有上限。} 表~\ref{tab:point} 顯示，調校後的模型比基準線改善 11--13\%，但落在 $\pm$10 分鐘內的預測仍不到一半。準確度隨距離下降：還差 1--2 號時 79\% 落在 $\pm$10 分鐘內，還差 20--30 號時只有 20\%。序列模型、與序列模型的集成、另外 38 個特徵與每天重新訓練，對 MAE 的改變不到 1.5\%，其中最好的組合落在 $\pm$10 分鐘內的比例仍是 48\%。約 70\% 的誤差出現在含有停頓的等待中，而會不會停頓只能部分預測（AUC 0.69--0.76）。假如能事先知道公開資料看不到的三件事（前面實際叫號的次數、當天的實際速度、停頓的分鐘數），驗證期的 MAE 會由 21.0 分鐘降到 8.0 分鐘。可見點預測的上限來自模型拿得到的資訊。
+
+\begin{table}[H]
+\caption{測試週的點預測（分鐘）。}
+\label{tab:point}
+\begin{tabularx}{\textwidth}{lCCC}
+\toprule
+\textbf{方法} & \textbf{MedAE} & \textbf{MAE} & \textbf{$\pm$10 分內} \\
+\midrule
+全院速度 & 13.0 & -- & -- \\
+醫師歷史 & 12.4 & -- & -- \\
+診次目前為止的速度 & 14.3 & -- & -- \\
+基準線 式~\eqref{eq:baseline} & 12.2 & 22.20 & 44\% \\
+Oracle 速度（用到未來） & 11.2 & -- & -- \\
+梯度提升（預設） & 10.9 & 19.94 & 47\% \\
+梯度提升（調校） & 10.7 & 19.76 & 48\% \\
+GRU / Transformer & -- & 19.98 & -- \\
+梯度提升＋序列模型集成 & -- & 19.66 & -- \\
+梯度提升＋特徵＋每日重訓 & -- & 19.49 & 48\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{改善從哪裡來。} 在測試週，把每種做法的取捨曲線內插到過號率恰為 5\%、$T=30$ 時，空等時間中位數分別是：一開診就到場 127 分鐘、開診時決定一次 78 分鐘、固定門檻每 15 分鐘看一次 57 分鐘、持續監看 53 分鐘、基準線分位數 47 分鐘、模型 42 分鐘。大部分的改善來自持續監看燈號，其餘來自醫師歷史與即時狀態。心算則有 47--77\% 過號。我們原先在提案中設計的規則（第 20 百分位數加 5 分鐘緩衝）過號率為 14.6--16.8\%；若以中位數決定出門，則為 47--86\%。
+
+\textbf{出門規則在沒看過的日子仍然成立。} 表~\ref{tab:replay} 是固定設定在 8 個確認日的結果。三個目標的實際過號率分別是 3.5--5.1\%、7.9--9.1\% 與 16.6--17.8\%。表中兩種規則落在不同的過號率上；為了在相同條件下比較，我們把兩種規則各自轉到這 8 天過號率最接近目標的那一格（這是事後的對齊，只用來比較）。此時模型的空等時間中位數比固定門檻少 8--18 分鐘（5\%）、6--17 分鐘（10\%）與 5--13 分鐘（20\%）。圖~\ref{fig:wait} 是到場後平均等待：以 5\% 為目標時是 29--72 分鐘，開診時決定一次是 53--79 分鐘，一開診就到場是 109--164 分鐘。把目標由 5\% 放寬到 10\%，模型的空等時間中位數再少 5--14 分鐘；由 10\% 放寬到 20\% 再少 6--12 分鐘。若改為沿著兩條取捨曲線內插到過號率恰為目標值，10\% 時固定門檻是 25/31/35/45/54/60 分鐘，模型是 19/23/26/35/41/48 分鐘（相差 6--13 分鐘）；20\% 時固定門檻是 18/23/27/35/42/48 分鐘，模型是 13/16/20/26/32/37 分鐘（相差 5--11 分鐘）。「最接近的那一格」可能離目標有一段距離，所以內插的比較較為精確。若改用另一個標準（到場時診次可能已結束的比例不超過 1\%、平均等待最短），該比例在確認日為 0.4--0.7\%，而模型與固定門檻互有輸贏（$-8.5$ 到 $+2.7$ 分鐘），因為挑到的操作點並不穩定；所以本文如上述在過號率相同時比較。
+
+\textbf{固定門檻的最佳值並不穩定。} 同樣這 8 天，若改用 11 月 11--16 日重新挑選門檻（僅供對照，不算確認），平均等待變為 20--61 分鐘（固定設定為 30--71 分鐘），過號率卻由 8--14\% 升到 13--23\%。「等待最短」挑到哪個設定，取決於可以接受多少過號率；保守程度因此是產品上的選擇，無法從資料估計出一個最佳值。
+
+\textbf{下界本身也是可以告知的資訊。} 在測試週，同樣要求 95\% 說對，模型在還差 8--12/20--30/50 號時的下界中位數是 9/32/85 分鐘，心算只有 5/13/33 分鐘。在確認日，「接下來 30/60 分鐘不會輪到」的說法說錯 4.2\%/3.7\%（上限 5\%），能這樣說的時刻占 48\%/33\%，心算則是 25\%/16\%。
+
+\begin{table}[H]
+\caption{8 個未見平日的過號率（\%）／空等時間中位數（分鐘）。}
+\label{tab:replay}
+\begin{tabularx}{\textwidth}{lCCCCCC}
+\toprule
+ & \multicolumn{6}{c}{\textbf{交通時間 $T$（分鐘）}} \\
+\textbf{規則（目標）} & \textbf{5} & \textbf{10} & \textbf{15} & \textbf{30} & \textbf{45} & \textbf{60} \\
+\midrule
+固定門檻（5\%） & 4.4/34 & 3.0/46 & 6.1/42 & 4.8/55 & 3.1/70 & 3.9/72 \\
+模型（5\%） & 4.6/25 & 5.1/30 & 4.3/36 & 3.9/47 & 4.3/55 & 3.5/65 \\
+固定門檻（10\%） & 6.1/31 & 10.5/30 & 9.0/36 & 6.6/50 & 7.1/58 & 8.4/62 \\
+模型（10\%） & 8.8/20 & 8.8/24 & 9.1/27 & 8.4/37 & 8.7/44 & 7.9/51 \\
+固定門檻（20\%） & 19.5/18 & 18.9/23 & 17.7/28 & 20.1/35 & 18.8/43 & 18.4/49 \\
+模型（20\%） & 17.8/14 & 17.0/18 & 17.8/21 & 16.6/28 & 16.9/34 & 17.7/39 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth, height=4.5cm, ymin=0, ymax=180,
+ xlabel={交通時間 $T$（分鐘）}, ylabel={到場後平均等待（分鐘）}, xtick={5,10,15,30,45,60},
+ tick label style={font=\scriptsize}, label style={font=\scriptsize},
+ legend style={font=\scriptsize, at={(0.5,1.04)}, anchor=south, legend columns=3, draw=none}]
+\addplot[mark=square*, black] coordinates {(5,109)(10,115)(15,121)(30,136)(45,151)(60,164)};
+\addplot[mark=triangle*, black, dashed] coordinates {(5,53)(10,56)(15,56)(30,64)(45,71)(60,79)};
+\addplot[mark=*, black, thick] coordinates {(5,29)(10,34)(15,41)(30,53)(45,62)(60,72)};
+\legend{一開診就到場, 開診時決定一次, 本文（5\%）}
+\end{axis}
+\end{tikzpicture}
+\caption{8 個未見平日的到場後平均等待，含過號者重新報到後的等待。}
+\label{fig:wait}
+\end{figure}
+
+\textbf{必須在第一次叫號前出門的病人。} 若開始叫號前沒有規則，5\% 模式下全部病人的過號率是 12.6--45.9\%。加上查表 $E_q(N)$ 後是 4.4--5.0\%（5\% 模式）與 9.2--10.0\%（10\% 模式）。表的百分位數是在同樣這 8 天挑的，所以這些數字偏樂觀，仍待獨立確認。另以 11 月 25 日一天、300 筆訂閱走即時路徑重播，每筆訂閱平均收到 2.1 則通知，最多 4 則。
+
+\subsection{驗證}
+% [V] Verify the effectiveness of the proposed scheme
+以下五項檢查支持上述結果。(1) \textbf{固定設定：}249 個設定在確認日之前全部固定，每一組的平均等待都與測試週相差 2 分鐘以內（表~\ref{tab:stable}）。(2) \textbf{不確定性：} 在上述「過號率最接近目標的那一格」上，以整個診次為單位重抽的拔靴法 95\% 區間顯示，模型與固定門檻的空等時間中位數差距在每個交通時間都不含零。(3) \textbf{沒有用到未來：} 抽 300 題，把發問時間之後的紀錄全部換掉，所有特徵都不變；即時路徑算出的特徵與離線計算的結果，在抽樣的 1,020 題上完全相同；以即時路徑對十分之一的確認樣本（4,069 人）重播，過號率與確認結果相差 0.3 個百分點以內，空等時間中位數相差 1 分鐘以內。(4) \textbf{穩定性：} 測試週五天各自來看，5\% 目標的過號率都在 2.2--4.8\%。(5) \textbf{下界校準：} 在確認日，「最快還要多久輪到」的 95\% 下界有 95.3\% 成立。
+
+\begin{table}[H]
+\caption{到場後平均等待（分鐘）：測試週／8 個確認日。}
+\label{tab:stable}
+\begin{tabularx}{\textwidth}{lCCCCCC}
+\toprule
+ & \multicolumn{6}{c}{\textbf{交通時間 $T$（分鐘）}} \\
+\textbf{做法} & \textbf{5} & \textbf{10} & \textbf{15} & \textbf{30} & \textbf{45} & \textbf{60} \\
+\midrule
+一開診就到場 & 111/109 & 117/115 & 123/121 & 138/136 & 152/151 & 166/164 \\
+開診時決定一次 & 54/53 & 56/56 & 57/56 & 65/64 & 71/71 & 79/79 \\
+本文（5\%） & 30/29 & 35/34 & 42/41 & 54/53 & 63/62 & 73/72 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{結論}\label{sec:conclusion}
+% [W] What was proposed: motivation and challenge revisited
+病人看得到醫院的看診燈號，卻無法從中知道何時該出門；文獻中的預測方法又需要病人拿不到的資料。本文提出 \sysname{}，只用公開燈號，把「預測幾點叫到」換成「判斷現在該不該出門」。
+
+% [X] eXcel: where the scheme excels
+本方法適合在家或在附近等候、距離診間 5 到 60 分鐘的病人。唯一的旋鈕（分位數水準）讓病人在「少等一點」與「少一點過號機會」之間選擇，對醫院的負載則只有每分鐘一次公開查詢。
+
+% [Y] Yields: results in brief
+在開發過程從未使用的 8 個平日，以 5\% 為目標時過號率為 3.5--5.1\%；到場後平均等待為 29--72 分鐘，一開診就到場則是 109--164 分鐘；兩種規則各自轉到過號率最接近 5\% 的設定時，空等時間中位數比固定門檻少 8--18 分鐘。
+
+% [Z] Zen: conclusion, limitations and future work
+公開的看診燈號不足以準確報出幾點會叫到，卻足以支持「現在出門」的判斷。本研究的限制是：只有一家醫院、週間日間診次、五週資料，而且是模擬病人（收到通知立刻出門、交通時間恰為 $T$ 分鐘）；所謂輪到是指燈號到達該號碼，不是開始看診。即時通知尚未上線；若要對外提供服務，須先徵詢醫院。未來工作包括透過通訊軟體讓真實使用者試用、獨立確認開始叫號前的規則、納入週六與夜間診次，以及推廣到其他醫院。
+
+\vspace{6pt}
+
+% Back matter required by the template. Every item below is the authors' own declaration: replace each TODO.
+\authorcontributions{\todo{CRediT statement, e.g., ``Conceptualization, X.X. and Y.Y.; methodology, X.X.; software, X.X.; validation, X.X.; formal analysis, X.X.; data curation, X.X.; writing---original draft preparation, X.X.; writing---review and editing, X.X.; supervision, X.X. All authors have read and agreed to the published version of the manuscript.''}}
+
+\funding{\todo{``This research received no external funding'' or ``This research was funded by NAME OF FUNDER, grant number XXX''.}}
+
+\institutionalreview{\todo{Suggested, for the authors to confirm: ``Not applicable.'' The study used only publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}}
+
+\informedconsent{\todo{Suggested, for the authors to confirm: ``Not applicable.''}}
+
+\dataavailability{\todo{State where the collected display records and the analysis code can be obtained, or why they are not shared.}}
+
+\acknowledgments{\todo{The template requires disclosing any use of generative AI: ``During the preparation of this manuscript, the authors used [tool name, version information] for the purposes of [description of use]. The authors have reviewed and edited the output and take full responsibility for the content of this publication.'' Add other acknowledgments here, or delete this section if none apply.}}
+
+\conflictsofinterest{\todo{Suggested, for the authors to confirm: ``The authors declare no conflicts of interest.''}}
+
+\abbreviations{Abbreviations}{
+The following abbreviations are used in this manuscript:\\
+
+\noindent
+\begin{tabular}{@{}ll}
+AUC & Area under the receiver operating characteristic curve\\
+GRU & Gated recurrent unit\\
+HIS & Hospital information system\\
+MAE & Mean absolute error\\
+MedAE & Median absolute error
+\end{tabular}
+}
+
+\begin{adjustwidth}{-\extralength}{0cm}
+\reftitle{參考文獻}
+\begin{thebibliography}{999}
+\bibitem{nhi2025} National Health Insurance Administration. Average Outpatient Visits per Person and Top 20 Diseases, 2025 (in Chinese). Available online: \url{https://www.nhi.gov.tw/ch/cp-6015-0907b-3023-1.html} (accessed on \todo{day month year}).
+% TODO verify: the 20.79% figure was read from the CNA report; check it against the Department's own table.
+\bibitem{moi2026} Department of Household Registration, Ministry of the Interior. Population Statistics, End of October 2026 (in Chinese), as reported by the Central News Agency on 10 November 2026. Available online: \url{https://www.cna.com.tw/news/aipl/202611100077.aspx} (accessed on \todo{day month year}).
+\bibitem{ang2016} Ang, E.; Kwasnick, S.; Bayati, M.; Plambeck, E.L.; Aratow, M. Accurate emergency department wait time prediction. \textit{Manuf. Serv. Oper. Manag.} \textbf{2016}, \textit{18}, 141--156.
+\bibitem{senderovich2015} Senderovich, A.; Weidlich, M.; Gal, A.; Mandelbaum, A. Queue mining for delay prediction in multi-class service processes. \textit{Inf. Syst.} \textbf{2015}, \textit{53}, 278--295. \url{https://doi.org/10.1016/j.is.2015.03.010}.
+\bibitem{shin2024} Shin, J.; Lee, D.A.; Kim, J.; Lim, C.; Choi, B.-K. Dissatisfaction-considered waiting time prediction for outpatients with interpretable machine learning. \textit{Health Care Manag. Sci.} \textbf{2024}, \textit{27}, 370--390. \url{https://doi.org/10.1007/s10729-024-09676-5}.
+\bibitem{guo2025} Guo, L.L.; et al. Predicting waiting times for medical tasks in a pediatric hospital using machine learning: Comprehensive, retrospective, real-world study. \textit{JMIR Med. Inform.} \textbf{2025}, \textit{13}, e77297. \url{https://doi.org/10.2196/77297}.
+\bibitem{pak2021} Pak, A.; Gannon, B.; Staib, A. Predicting waiting time to treatment for emergency department patients. \textit{Int. J. Med. Inform.} \textbf{2021}, \textit{145}, 104303.
+\bibitem{chocron2024} Chocron, E.; Cohen, I.; Feigin, P. Delay prediction for managing multiclass service systems: An investigation of queueing theory and machine learning approaches. \textit{IEEE Trans. Eng. Manag.} \textbf{2024}, \textit{71}, 4469--4479.
+\bibitem{zhang2023} Zhang, H.; et al. How to adjust the expected waiting time to improve patient's satisfaction? \textit{BMC Health Serv. Res.} \textbf{2023}, \textit{23}, 455. \url{https://doi.org/10.1186/s12913-023-09385-9}.
+\bibitem{koenker1978} Koenker, R.; Bassett, G. Regression quantiles. \textit{Econometrica} \textbf{1978}, \textit{46}, 33--50.
+\bibitem{arrow1951} Arrow, K.J.; Harris, T.; Marschak, J. Optimal inventory policy. \textit{Econometrica} \textbf{1951}, \textit{19}, 250--272.
+\bibitem{pedregosa2011} Pedregosa, F.; et al. Scikit-learn: Machine learning in Python. \textit{J. Mach. Learn. Res.} \textbf{2011}, \textit{12}, 2825--2830.
+\end{thebibliography}
+
+\PublishersNote{}
+\end{adjustwidth}
+\end{document}

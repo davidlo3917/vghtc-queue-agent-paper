@@ -1,0 +1,33 @@
+ICEIB 2027 abstract submission (plain text, ready to paste)
+Conference: 7th International Conference on Electronic Communications, Internet of Things and Big Data 2027
+Abstract due: 1 March 2027 (submission opened 1 December 2026)
+
+TITLE
+Quantile-Based Departure Time Recommendation for Outpatients Using Publicly Available Hospital Queue Display Data
+
+AUTHORS
+Chih-Wei Lo (corresponding author), davidlo@smail.nchu.edu.tw
+Po-Jen Cheng, iloveu.summer@smail.nchu.edu.tw
+Chia-Chu Chang, dorachang0402@gmail.com
+
+AFFILIATION (all authors)
+Degree Program of Artificial Intelligence, National Chung Hsing University, Taichung, Taiwan
+
+KEYWORDS
+outpatient waiting time; queue display; quantile regression; gradient boosting; decision support
+
+SUGGESTED TOPIC
+1. Big Data and Cloud Computing > Medical Informatics and Healthcare Engineering
+(alternative: 2. Technologies and Application of Artificial Intelligence > Machine Learning and Data Mining)
+
+ABSTRACT, SHORT VERSION (127 words; same text as engproc/main.tex)
+Outpatient visits are routine in Taiwan, yet hospital queue displays give no indication of when a patient should leave home. However, point prediction of the call time from public display data saturates: on five weeks of minute-level records from Taichung Veterans General Hospital, only 48% of a tuned gradient-boosting model's predictions fall within ±10 min. To address this, we propose Queue Agent, which notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. On eight unseen weekdays with all parameters fixed in advance, patients who need not leave before calling begins missed their turn in 3.5–5.1% of cases at a 5% target, and their mean wait after arrival fell from 109–164 min to 29–72 min.
+
+ABSTRACT, FULL VERSION (262 words; same text as main.tex)
+Outpatient visits are routine in Taiwan, at 16.32 per person in 2025, yet hospital queue displays show which number is being served and give no indication of when a patient should leave home. However, published wait-time predictors rely on internal hospital data, and we find that point prediction of the call time from public display data saturates: on five weeks of minute-level records from Taichung Veterans General Hospital (6,131 clinic sessions, 369,371 display changes), only 48% of a tuned gradient-boosting model's predictions fall within ±10 min; sequence models do no better, and additional features with daily retraining lower its mean absolute error by less than 1.5% without raising that share. To address this, we recast the task as a decision and propose Queue Agent, a patient-side agent that tells the patient when to leave. The agent estimates the earliest plausible call time by gradient-boosted quantile regression and notifies the patient once that time no longer exceeds the travel time; the quantile level controls the miss rate. To evaluate the scheme, we fixed all parameters in advance and replayed eight weekdays never used in development (1,916 sessions, travel times of 5–60 min) against arriving at opening time and a tuned fixed numbers-ahead threshold. Results show that patients who need not leave before calling begins missed their turn in 3.5–5.1% of cases at a 5% target, their mean wait after arrival fell from 109–164 min to 29–72 min, and, with each rule set to the operating point nearest a 5% miss rate, their median idle wait was 8–18 min shorter than with the threshold.
+
+STILL TO DECIDE WHEN THE FORM OPENS
+- Which version to paste: the site states no word limit for abstracts.
+- Oral or poster presentation.
+- In-person or online presentation.
+- Whether the advisor is listed as an author.

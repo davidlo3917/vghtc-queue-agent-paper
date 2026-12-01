@@ -1,0 +1,391 @@
+% main.tex: English version (5-page draft). The Traditional Chinese version, main_zhtw.tex in the same project,
+% is longer: it keeps material cut here for length (flowchart, stability table, extra result paragraphs, zhang2023).
+% Engine: pdfLaTeX or XeLaTeX. The Overleaf project is set to XeLaTeX because main_zhtw.tex needs it;
+% Overleaf compiles whichever of the two .tex files is open in the editor.
+\RequirePackage{iftex}
+\ifPDFTeX\else
+  % IEEEtran asks for the Type 1 family ptm, which has no Unicode (TU) definition; map it silently
+  % until fontspec installs TeX Gyre Termes below. This only removes four font warnings.
+  \DeclareFontFamily{TU}{ptm}{}
+  \DeclareFontShape{TU}{ptm}{m}{n}{<->ssub*lmr/m/n}{}
+  \DeclareFontShape{TU}{ptm}{m}{it}{<->ssub*lmr/m/it}{}
+  \DeclareFontShape{TU}{ptm}{bx}{n}{<->ssub*lmr/bx/n}{}
+  \DeclareFontShape{TU}{ptm}{bx}{it}{<->ssub*lmr/bx/it}{}
+  \DeclareFontShape{TU}{ptm}{b}{n}{<->ssub*lmr/bx/n}{}
+  \DeclareFontShape{TU}{ptm}{b}{it}{<->ssub*lmr/bx/it}{}
+\fi
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+% Compiles with pdfLaTeX or XeLaTeX. Under XeLaTeX/LuaLaTeX, use Times-compatible OpenType fonts.
+\usepackage{iftex}
+\ifPDFTeX\else
+  \usepackage{fontspec}
+  \setmainfont{TeX Gyre Termes}
+  \setsansfont{TeX Gyre Heros}
+  \setmonofont{TeX Gyre Cursor}
+\fi
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17, /pgf/number format/assume math mode=true} % tick labels in the text font
+\hyphenation{Table}
+
+% LONG DRAFT (5 pages). ICCE-TW accepts at most 2 pages; condense from this draft before submitting.
+% The comments [A] ... [Z] mark the A-to-Z outline items.
+% Hospital and system names live here; change these two lines if the authors decide not to name the hospital.
+\newcommand{\hospital}{Taichung Veterans General Hospital}
+\newcommand{\sysname}{Queue Agent}
+
+\begin{document}
+
+\title{Quantile-Based Departure Time Recommendation for Outpatients Using Publicly Available Hospital Queue Display Data}
+
+\author{\IEEEauthorblockN{Chih-Wei Lo, Po-Jen Cheng, and Chia-Chu Chang}
+\IEEEauthorblockA{\textit{Degree Program of Artificial Intelligence} \\
+\textit{National Chung Hsing University}\\
+Taichung, Taiwan \\
+davidlo@smail.nchu.edu.tw}
+% Advisor (uncomment if Prof. Chen is to be listed as an author):
+% \and
+% \IEEEauthorblockN{Huan Chen}
+% \IEEEauthorblockA{\textit{Degree Program of Artificial Intelligence} \\
+% \textit{National Chung Hsing University}\\
+% Taichung, Taiwan}
+}
+
+\maketitle
+
+\begin{abstract}
+% [A] Attention getter
+Outpatient visits are routine in Taiwan, at 16.32 per person in 2025, yet hospital queue displays show which number is being served and give no indication of when a patient should leave home.
+% [B] But
+However, published wait-time predictors rely on internal hospital data, and we find that point prediction of the call time from public display data saturates: on five weeks of minute-level records from \hospital{} (6,131 clinic sessions, 369,371 display changes), only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min; sequence models do no better, and additional features with daily retraining lower its mean absolute error by less than 1.5\% without raising that share.
+% [C] Cure
+To address this, we recast the task as a decision and propose \sysname{}, a patient-side agent that tells the patient when to leave.
+% [D] Development
+The agent estimates the earliest plausible call time by gradient-boosted quantile regression and notifies the patient once that time no longer exceeds the travel time; the quantile level controls the miss rate.
+% [E] Experiments
+To evaluate the scheme, we fixed all parameters in advance and replayed eight weekdays never used in development (1,916 sessions, travel times of 5--60~min) against arriving at opening time and a tuned fixed numbers-ahead threshold.
+% [F] Findings
+Results show that patients who need not leave before calling begins missed their turn in 3.5--5.1\% of cases at a 5\% target, their mean wait after arrival fell from 109--164~min to 29--72~min, and, with each rule set to the operating point nearest a 5\% miss rate, their median idle wait was 8--18~min shorter than with the threshold.
+\end{abstract}
+
+\begin{IEEEkeywords}
+outpatient waiting time, queue display, quantile regression, gradient boosting, decision support
+\end{IEEEkeywords}
+
+\section{Introduction}
+% [G] General
+Outpatient care is a routine part of life in Taiwan. Residents averaged 16.32 outpatient visits per person in 2025 \cite{nhi2025}, and people aged 65 and over made up 20.79\% of the population at the end of October 2026 \cite{moi2026}. \hospital{}, like many medical centers, publishes a real-time queue display on its website: for every outpatient room it shows the number being called, the last registered number and the count of checked-in patients, refreshed every minute.
+
+% [H] However
+However, the display does not answer the question a patient has. A patient wants to know when to leave home, so as to arrive neither after the number has passed nor hours early, and the gap in numbers is an unreliable guide for three reasons that our data quantify in Section~\ref{sec:obs}: the display skips numbers whose holders have not checked in, the pace slows as a session proceeds, and calling often stalls for 20~min or more. When we replay real sessions, a patient who leaves by mental arithmetic (numbers remaining times about 3~min) misses the turn 47--77\% of the time, whereas a patient who arrives at opening time waits about two hours on average.
+
+% [I] In literature
+In the literature, announcing waiting times has progressed from rolling averages, which hospitals still commonly use, to queueing-theoretic estimators \cite{ang2016,senderovich2015}, to machine-learning predictors trained on hospital information system (HIS) records \cite{shin2024,guo2025}, and to quantile or asymmetric-loss models that guard against underestimation \cite{pak2021,shin2024}. On the patient side, the hospital apps and third-party reminder tools we surveyed alert the user when a fixed count of numbers remains.
+
+% [J] Judgement
+Each family has strengths, but none fits the patient at home (Table~\ref{tab:related}). Queueing and learning models are accurate where arrivals, priorities and service records are observed, but they need internal data and are trained per hospital. Their treatment of uncertainty protects against announcing too short a wait, whereas the leave-home decision carries the opposite risk: leaving late means missing the turn. Fixed-gap reminders use public data but ignore pace, skipped numbers and stalls.
+
+% [K] Keypoint
+This paper examines what can be done with public display data alone. Its key idea is to stop predicting when a number will be called and to decide instead whether the patient should leave now. We make four contributions. (1) We collect a five-week, minute-level dataset of one hospital's queue displays and quantify why ``numbers ahead'' is not ``people ahead.'' (2) We show that point prediction from such data is limited by information rather than by the model. (3) We propose a leave-home rule that compares a low quantile of the remaining time with the travel time, so that the quantile level acts as a miss-rate control. (4) We evaluate the rule by replay with all parameters fixed before the evaluation days, and implement its decision logic as a deterministic agent, exercised by replay, that costs the hospital one query per minute.
+
+% [L] List the organization
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:scheme} presents the proposed scheme, Section~\ref{sec:sim} reports the experiments, and Section~\ref{sec:conclusion} concludes.
+
+\section{Related Work}\label{sec:related}
+\subsection{Methods}
+% [M] Methods, from old to new and from simple to complex
+\textit{Rolling averages.} Hospitals that publish waiting times typically report a rolling average of recent waits. Both Ang \emph{et al.} \cite{ang2016} and Pak \emph{et al.} \cite{pak2021} take it as the baseline and improve on it.
+
+\textit{Queueing-based estimators.} Ang \emph{et al.} combine the Lasso with fluid-model estimators (Q-Lasso) and report over 30\% lower mean squared error than the best rolling average in an emergency department \cite{ang2016}. Senderovich \emph{et al.} mine queueing structure from event logs to predict delays in multi-class service processes \cite{senderovich2015}. Chocron \emph{et al.} find that queueing-theoretic predictors are comparable to, and frequently better than, machine learning even when standard assumptions are violated \cite{chocron2024}.
+
+\textit{Machine learning on HIS data.} For outpatients, Shin \emph{et al.} combine interpretable machine learning with asymmetric losses that are robust against underestimation \cite{shin2024}. Guo \emph{et al.} train task-specific models on 230,864 records with queue-theory features and find the number of queuing patients to be the most important predictor \cite{guo2025}.
+
+\textit{Uncertainty.} Pak \emph{et al.} use quantile regression to address patients' asymmetric perception of under- and over-prediction and reduce the number of patients with large underpredicted waits by 42\% \cite{pak2021}.
+
+\subsection{New Trend and Position of This Work}
+% [N] New trend, novelty of the proposed scheme
+Two trends motivate our design. First, prediction is moving from point estimates to distributions, which makes risk-aware decisions possible. Second, hospitals increasingly expose real-time status to the public, which makes patient-side tools possible without HIS access. Our scheme uses quantile regression \cite{koenker1978}, but on public display data, and it uses the low tail of the distribution to decide departure, the opposite tail from the one used to announce waits. Within the scope of our search, we found no prior evaluation of a leave-home rule on public queue display data.
+
+\subsection{Comparison}
+% [O] Organize: strengths and weaknesses in one table
+Table~\ref{tab:related} organizes the approaches by required data, output, strengths and weaknesses.
+
+\begin{table*}[t]
+\caption{Comparison of Approaches from the Viewpoint of a Patient at Home}
+\label{tab:related}
+\centering
+\footnotesize
+\begin{tabular}{L{3.0cm}L{2.3cm}L{2.9cm}L{3.5cm}L{4.0cm}}
+\hline
+\textbf{Approach} & \textbf{Data required} & \textbf{Output} & \textbf{Strength} & \textbf{Weakness} \\
+\hline
+Rolling average \cite{ang2016,pak2021} & Internal wait records & Mean recent wait & Simple, widely deployed & Underestimates; no uncertainty \\
+Queueing-based \cite{ang2016,senderovich2015,chocron2024} & Internal event logs & Delay estimate & Low cost; interpretable structure & Needs arrivals and priority classes \\
+Machine learning on HIS \cite{shin2024,guo2025} & Internal HIS records & Predicted wait & Accurate with rich features & Trained per hospital; not available to patients \\
+Quantile or asymmetric loss \cite{pak2021,shin2024} & Internal records & Upper quantile or interval & Guards against underestimated waits & Protects the opposite tail from the one departure needs \\
+Fixed-gap reminder apps & Public display & Alert when $k$ numbers remain & Uses public data; easy to understand & Ignores pace, skipped numbers and stalls \\
+\textbf{This work} & \textbf{Public display} & \textbf{Leave-now decision} & \textbf{Miss rate set by the quantile level} & \textbf{One hospital; simulated patients} \\
+\hline
+\end{tabular}
+\end{table*}
+
+\section{Proposed Scheme}\label{sec:scheme}
+\subsection{Aim and Problem Statement}
+% [PA] Aim
+A subscription is a tuple $(s, N, T, q)$: a clinic session $s$ (a room and a half-day), the patient's number $N$, the travel time $T$ in minutes, and a target miss rate $q$. Let $X_t$ be the number of minutes from time $t$ until the display of $s$ first reaches a number of at least $N$. A patient notified at $t$ arrives at $t+T$. The turn is missed if $X_t < T$; otherwise the idle wait is $X_t - T$. The aim is to choose a notification time $\tau$, using only public display records up to $\tau$, that keeps the miss rate $\Pr(X_\tau < T)$ near $q$ while making the idle wait as short as possible.
+
+\subsection{Observations Behind the Design}\label{sec:obs}
+% [PB] Based on / background / benefit
+A collector queries the public endpoint behind the display once a minute, the rate at which the page refreshes itself, and stores a row only when a room's state changes: the current number, the last registered number, the count of checked-in patients waiting, the latest passed-number call, the physician and a free-text notice. No login is needed and no patient identifier is present; the page's separate registration lookup, which takes a personal identifier, is not used. From Oct.~22 to Nov.~26, 2026, the collector completed 27,611 polls, of which 30 failed, and stored 369,371 display changes from 6,131 sessions. The analysis covers weekday daytime sessions on regular service days.
+
+Three regularities shape the design. Unless noted otherwise, they are measured on the 3,887 weekday daytime sessions through Nov.~16 (111,052 regular calls).
+
+\textit{Numbers ahead is not people ahead.} The display skips numbers whose holders have not checked in. Among the numbers not yet called, the median share of patients already checked in is only 16\% (90th percentile 56\%; measured on all 4,014 sessions of the period, evening and Saturday sessions included).
+
+\textit{Pace is not constant.} Fig.~\ref{fig:pace} shows the time per number in each tenth of a session, relative to the session average. After a slow first tenth the pace is fastest and then slows steadily; the median is 2.2~min per number in the first third of a session's calls and 4.3~min in the last (the same 4,014 sessions). In addition, 7.6\% of the intervals between calls last 20~min or more, about two per session.
+
+\textit{Missed patients re-enter.} We infer 33 passed-number calls per 100 regular calls, and 17.6\% of patients are first seen this way. The hospital's rule is that a patient who misses the number waits two regular calls after checking in again; in our data this takes a median of at least 14~min (90th percentile 36~min), and longer when other returning patients are ahead. A miss therefore costs time rather than the visit, unless the session closes: 20\% of sessions post a check-in deadline in the notice, and 31\% of those post it only after calling has begun.
+
+Hence the state must be monitored continuously, a small and explicit miss rate is a sensible target because a miss has a finite cost, and deadlines must be re-read every minute.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=\columnwidth, height=2.8cm, bar width=5pt, ymin=0, ymax=1.6,
+ xlabel={Tenth of session progress}, ylabel={Relative time}, xtick={1,...,10},
+ tick label style={font=\scriptsize}, label style={font=\scriptsize}]
+\addplot[fill=gray!60] coordinates {(1,1.07)(2,0.61)(3,0.66)(4,0.82)(5,0.93)(6,1.03)(7,1.08)(8,1.14)(9,1.25)(10,1.45)};
+\end{axis}
+\end{tikzpicture}
+\caption{Time per number by position in the session, relative to the session average (calibration period, Oct.~22--Nov.~9).}
+\label{fig:pace}
+\end{figure}
+
+\subsection{Why a Low Quantile Works}
+% [PC] Cure and why it works  [PM] Math proof
+Suppose that arriving $u$ minutes before the call costs $c_e u$ and arriving $u$ minutes after it costs $c_l u$. For an arrival offset $a$, the expected cost is
+\begin{equation}
+C(a) = c_e\,\mathbb{E}\big[(X_t-a)^+\big] + c_l\,\mathbb{E}\big[(a-X_t)^+\big].
+\label{eq:cost}
+\end{equation}
+
+\textit{Proposition 1.} If $X_t$ has a continuous distribution function $F_t$, then $C$ is minimized at $a^\ast = F_t^{-1}\big(c_e/(c_e+c_l)\big)$.
+
+\textit{Proof.} Differentiating \eqref{eq:cost} gives $C'(a) = -c_e\,(1-F_t(a)) + c_l\,F_t(a)$, which is nondecreasing in $a$ and vanishes when $F_t(a) = c_e/(c_e+c_l)$. \hfill$\blacksquare$
+
+This is the classical newsvendor solution \cite{arrow1951}. Because the patient cannot arrive sooner than $T$ minutes from now, the best action is to leave as soon as the $p$-quantile of $X_t$, with $p = c_e/(c_e+c_l)$, has dropped to $T$. When lateness is much costlier than idleness, $p$ is small; $c_l = 19\,c_e$ gives $p = 5\%$.
+
+\textit{Remark.} The level $p$ is not the miss rate $q$ that results. The rule is checked every minute and fires at the first passage, and the fitted quantiles are imperfect, so the realized rate departs from the nominal level in either direction: on the test week $p = 5\%$ gave 11.1\% at $T=5$ but 3.7\% at $T=60$. We therefore tune $p$ for each target $q$ and travel time $T$ on validation days: levels of about 2--4\% gave miss rates near 5\%, and about 3.5--9\% gave rates near 10\%.
+
+\subsection{System Design and Elements}
+% [PD] Design  [PE] Elements  [PG] Graph
+Fig.~\ref{fig:arch} shows the design. The shift from earlier work is from a prediction service inside the hospital to a decision agent outside it. Its seven elements are the \emph{collector}, the \emph{change log} of display changes and notices, the \emph{feature builder}, which uses only records up to the current minute, the \emph{quantile models}, the \emph{leave rule}, the \emph{domain rules} (check-in deadlines, re-entry after a miss, sessions not yet calling) and the \emph{subscription store and notifier}. All subscriptions read the same log, so the hospital sees one query per minute however many patients subscribe. A subscription holds only a messaging handle, cleared when it ends. Elements (1)--(6) and the subscription store are implemented and were exercised by replaying recorded days; the live loop and the messaging front end are not yet deployed.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 5mm, >={Stealth[length=1.5mm]},
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=8mm, minimum width=21mm, inner sep=2pt}]
+\node[box] (disp) {Public queue\\display};
+\node[box, right=of disp] (col) {(1) Collector\\1 query/min};
+\node[box, right=of col] (db) {(2) Change log\\(SQLite)};
+\node[box, below=of db] (feat) {(3) Features from\\records $\le t$};
+\node[box, left=of feat] (qr) {(4) Quantile\\models};
+\node[box, left=of qr] (rule) {(5) Leave rule\\$L \le T$?};
+\node[box, below=of rule] (ntf) {(7) Notification\\to patient};
+\node[box, below=of qr] (dom) {(6) Domain rules};
+\node[box, below=of feat] (sub) {(7) Subscription\\$(s, N, T, q)$};
+\draw[->] (disp) -- (col); \draw[->] (col) -- (db); \draw[->] (db) -- (feat);
+\draw[->] (feat) -- (qr); \draw[->] (qr) -- (rule); \draw[->] (rule) -- (ntf);
+\draw[->] (dom) -- (rule.south east); \draw[->] (sub) -- (feat);
+\end{tikzpicture}
+\caption{Architecture of \sysname{}. Numbers follow the order of the elements in the text.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Formulation}
+% [PF] Formulation
+\textit{Baseline.} Let $c_t$ be the current number and $n_{\max}$ the last registered number. The baseline estimate of $X_t$ is
+\begin{equation}
+\hat{X}^{0}_t = m_b \; r_d \sum_{n=c_t+1}^{N} \kappa\!\left(n/n_{\max}\right),
+\label{eq:baseline}
+\end{equation}
+where $r_d$ is the physician's mean minutes per number over earlier days (falling back to the department median and then to the hospital-wide median), $\kappa$ is the pace curve of Fig.~\ref{fig:pace}, and $m_b$ is a calibration multiplier for the distance bucket $b$ of $N-c_t$, namely the median ratio of actual to predicted time in the calibration data.
+
+\textit{Quantile models.} Ten levels are used: 2, 5, 10, 20, 35, 50, 65, 80, 90 and 95\%. For each level $p$, a histogram gradient-boosting model \cite{pedregosa2011} $f_p$ is fitted to $\log X_t$ by minimizing the pinball loss \cite{koenker1978}
+\begin{equation}
+\rho_p(u) = u\,\big(p - \mathbf{1}[u<0]\big).
+\end{equation}
+The 64 features are computed only from records before $t$: the distance $N-c_t$, the baseline estimate \eqref{eq:baseline}, the time of day, recent call intervals and jumps, the waiting count and its change, the physician's history from earlier days, and notice keywords.
+
+\textit{Lower bound.} $L_t(p)$ equals $\exp f_p$ at the ten fitted levels, interpolates linearly between adjacent levels and, below the 2\% level, shrinks the 2\% quantile by a factor of 0.25--0.75. Beyond 50 numbers ahead, where the models were not trained, it falls back to quantile multipliers of the baseline.
+
+\subsection{Decision Procedure}
+% [PH] How the design goal is achieved  [PI] Implementation / interaction / pseudocode
+Algorithm~\ref{alg:tick} runs for each subscription at every poll. The logic is deterministic; no language model decides whether to notify. Three domain rules interact with the leave rule. Before calling starts, the models have nothing to condition on, so the agent uses a lookup table $E_q(N)$: a low percentile of ``call time minus scheduled opening time'' for each number, built from earlier days. A posted check-in deadline forces departure in time to meet it. When the display reaches or passes $N$, the agent tells the patient to enter, or to check in again and wait two regular calls.
+
+\begin{algorithm}[t]
+\caption{\sysname{}: one subscription, every poll}
+\label{alg:tick}
+\begin{algorithmic}[1]
+\REQUIRE subscription $(s, N, T, q)$; level $p$ tuned for $(q, T)$; change log $\mathcal{D}$
+\FOR{each poll time $t$}
+\IF{no successful poll in the last 5 min}
+\STATE notify ``data delayed'' once; \textbf{continue}
+\ENDIF
+\STATE $c \leftarrow$ current number of $s$ in $\mathcal{D}$
+\IF{$c \ge N$}
+\STATE notify ``your turn'' (if not yet on site: check in again and wait two regular calls); \textbf{stop}
+\ENDIF
+\IF{calling has not started}
+\STATE $L \leftarrow t_{\mathrm{open}} + E_q(N) - t$
+\ELSIF{$N - c > 50$}
+\STATE $L \leftarrow$ baseline quantile for level $p$
+\ELSE
+\STATE $x \leftarrow$ features from records $\le t$; $L \leftarrow L_t(p)$ from $x$
+\ENDIF
+\IF{not yet notified \AND ($L \le T$ \OR $t + T \ge$ posted deadline)}
+\STATE notify ``leave now'' with $c$, $N-c$ and $L$
+\ENDIF
+\STATE send at most two event notices (physician change, pace anomaly, session about to close)
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{An Example}
+% [PJ] Jump to an example
+In a replayed afternoon session on Nov.~25, a simulated patient holds number 25 and lives 5~min away. With the 5\% target, the agent notified the patient at 13:53, when the display showed number 11; the patient arrived at 13:58 and was called at 14:02, an idle wait of 4~min. Mental arithmetic would have said $14 \times 3.2 \approx 45$~min, well past the call, because the early pace is fast and numbers are skipped. With the 10\% target the notification came at 13:58 and the patient arrived one minute late: a later notification shortens the wait and raises the chance of a miss.
+
+\subsection{Key Points}
+% [PK] Key points  [PL] Later: how the simulation is done
+The scheme changes the question from prediction to decision, exposes the quantile level $p$ as its single control, encodes hospital rules explicitly, and needs one public query per minute. Section~\ref{sec:sim} evaluates it by replaying recorded sessions minute by minute.
+
+\section{Simulation and Results}\label{sec:sim}
+\subsection{Performance Metrics}
+% [Q] Quality and quantity: performance metrics
+For point prediction we report the median and mean absolute error (MedAE, MAE) and the share of predictions within $\pm$10~min. For the decision we report the \emph{miss rate}, the share of patients who arrive after the display has passed their number; the \emph{idle wait}, the minutes from arrival to the call for patients who did not miss; and the \emph{mean wait after arrival}, which also counts, for patients who missed, the wait after checking in again (an upper bound).
+
+\subsection{Compared Methods}
+% [R] Related methods to compare
+For point prediction we compare pace-based estimators (the physician's history and the baseline \eqref{eq:baseline}), an oracle that knows the session's true average pace, gradient boosting with default and tuned hyperparameters, and GRU and Transformer models that read the last 64 display changes. For the decision we compare (a) arriving at opening time; (b) deciding once at opening from the gap in numbers; (c) mental arithmetic at 3.2~min per number; (d) a fixed threshold, ``leave when $k$ numbers remain,'' applied while watching the website continuously or every 15~min; (e) the low quantile of the calibrated baseline; and (f) the proposed model.
+
+\subsection{Simulation Setup}
+% [S] Simulation setup
+Queries for point prediction are generated every 10~min in each session for numbers 1 to 50 ahead. Training used Oct.~22--Nov.~3, validation Nov.~4--9 and testing Nov.~10--16 (1,260 sessions, 186,647 queries). For the decision, the simulated patients are every third number of every session; each is evaluated every minute from the first call, leaves at the notification and arrives $T \in \{5, 10, 15, 30, 45, 60\}$~min later. The test week has 26,115 simulated patients. Because that week was consulted repeatedly during development, all settings were then frozen and applied once to Nov.~17--26 (eight weekdays, 1,916 sessions, 40,715 simulated patients), with the models refit on data through Nov.~16. Unless stated otherwise, decision results cover patients who need not leave before the first call: 95\% of patients at $T=5$ and 59\% at $T=60$ on the test week.
+
+\subsection{Tuned Parameters}
+% [T] Tuning: which parameters were tuned
+Hyperparameters were chosen by successive halving over 54 random configurations with early stopping on the validation days. The level $p$ of every quantile-based method, and the threshold $k$, were set on the validation days as the least conservative value whose miss rate stayed within the target, for targets of 5\%, 10\% and 20\% and each travel time.
+
+\subsection{Results}
+% [U] Useful results
+\textit{Point prediction saturates.} Table~\ref{tab:point} shows that the tuned model improves on the baseline by 11--13\%, yet fewer than half of its predictions fall within $\pm$10~min. Accuracy decays with distance: 79\% of predictions are within $\pm$10~min at 1--2 numbers ahead and 20\% at 20--30 numbers ahead. Sequence models, an ensemble with them (MAE 19.66), 38 further features and daily retraining change the MAE by less than 1.5\%, and the best of them leaves the share within $\pm$10~min at 48\%. About 70\% of the error arises in waits that contain a stall, and whether a stall will occur is only partly predictable (AUC 0.69--0.76). If three facts that public data do not show (the number of calls ahead, the day's actual pace and the stall minutes) were known in advance, the validation MAE would fall from 21.0 to 8.0~min. The limit therefore lies in the information available to the model.
+
+\begin{table}[t]
+\caption{Point Prediction on the Test Week (minutes)}
+\label{tab:point}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\hline
+\textbf{Method} & \textbf{MedAE} & \textbf{MAE} & \textbf{Within $\pm$10} \\
+\hline
+Physician history & 12.4 & -- & -- \\
+Baseline \eqref{eq:baseline} & 12.2 & 22.20 & 44\% \\
+Oracle pace (uses the future) & 11.2 & -- & -- \\
+Gradient boosting, default & 10.9 & 19.94 & 47\% \\
+Gradient boosting, tuned & 10.7 & 19.76 & 48\% \\
+GRU / Transformer & -- & 19.98 & -- \\
+Boosting, more features, daily refit & -- & 19.49 & 48\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\textit{Where the gain comes from.} With every rule's trade-off curve on the test week interpolated to a 5\% miss rate, and $T=30$, the median idle wait is 127~min for arriving at opening, 78~min for deciding once at opening, 57 and 53~min for a fixed threshold checked every 15~min and continuously, 47~min for the baseline quantile and 42~min for the model. Most of the gain comes from monitoring the display; physician history and real-time state add the rest. Mental arithmetic misses 47--77\% of turns.
+
+\textit{The decision rule holds on unseen days.} Table~\ref{tab:replay} reports the frozen settings on the eight confirmation weekdays. The realized miss rates are 3.5--5.1\%, 7.9--9.1\% and 16.6--17.8\% for the three targets. In the table the two rules land on different miss rates, so to compare them on equal terms we move each rule to the grid point whose miss rate on these days is nearest the target; this matching is post hoc and serves only the comparison. The model's median idle wait is then 8--18~min (5\%), 6--17~min (10\%) and 5--13~min (20\%) below the fixed threshold. Interpolating both trade-off curves to exactly 10\% and 20\% narrows the gaps to 6--13 and 5--11~min; a nearest grid point can lie away from the target, so the interpolated comparison is the more exact one. Fig.~\ref{fig:wait} shows the mean wait after arrival: with the 5\% target it is 29--72~min, against 53--79~min for deciding once at opening and 109--164~min for arriving at opening. Under another criterion, the shortest mean wait subject to a 1\% cap on arriving after the session may have closed, neither rule is consistently better ($-8.5$ to $+2.7$~min) because the selected operating point is unstable; we therefore compare at matched miss rates as above.
+
+\begin{table}[t]
+\caption{Miss Rate (\%) / Median Idle Wait (min) on Eight Unseen Weekdays}
+\label{tab:replay}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccccc}
+\hline
+ & \multicolumn{6}{c}{\textbf{Travel time $T$ (min)}} \\
+\textbf{Rule (target)} & \textbf{5} & \textbf{10} & \textbf{15} & \textbf{30} & \textbf{45} & \textbf{60} \\
+\hline
+Threshold (5\%) & 4.4/34 & 3.0/46 & 6.1/42 & 4.8/55 & 3.1/70 & 3.9/72 \\
+Model (5\%) & 4.6/25 & 5.1/30 & 4.3/36 & 3.9/47 & 4.3/55 & 3.5/65 \\
+Threshold (10\%) & 6.1/31 & 10.5/30 & 9.0/36 & 6.6/50 & 7.1/58 & 8.4/62 \\
+Model (10\%) & 8.8/20 & 8.8/24 & 9.1/27 & 8.4/37 & 8.7/44 & 7.9/51 \\
+Threshold (20\%) & 19.5/18 & 18.9/23 & 17.7/28 & 20.1/35 & 18.8/43 & 18.4/49 \\
+Model (20\%) & 17.8/14 & 17.0/18 & 17.8/21 & 16.6/28 & 16.9/34 & 17.7/39 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth, height=3.4cm, ymin=0, ymax=180,
+ xlabel={Travel time $T$ (min)}, ylabel={Mean wait after arrival (min)}, xtick={5,10,15,30,45,60},
+ tick label style={font=\scriptsize}, label style={font=\scriptsize},
+ legend style={font=\scriptsize, at={(0.5,1.04)}, anchor=south, legend columns=3, draw=none}]
+\addplot[mark=square*, black] coordinates {(5,109)(10,115)(15,121)(30,136)(45,151)(60,164)};
+\addplot[mark=triangle*, black, dashed] coordinates {(5,53)(10,56)(15,56)(30,64)(45,71)(60,79)};
+\addplot[mark=*, black, thick] coordinates {(5,29)(10,34)(15,41)(30,53)(45,62)(60,72)};
+\legend{Arrive at opening, Decide once, Proposed (5\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{Mean wait after arrival on the eight unseen weekdays, including the wait after re-check-in for patients who missed their turn.}
+\label{fig:wait}
+\end{figure}
+
+\textit{Patients who must leave before the first call.} Without a rule for the period before calling starts, the miss rate over all patients is 12.6--45.9\% in the 5\% mode. With the lookup table $E_q(N)$ it is 4.4--5.0\% (5\% mode) and 9.2--10.0\% (10\% mode). The percentile of the table was chosen on the same eight days, so these figures are optimistic and await independent confirmation.
+
+\subsection{Verification}
+% [V] Verify the effectiveness of the proposed scheme
+Four checks support the results. (1) \emph{Frozen settings:} all 249 settings were fixed before the confirmation days, and every group's mean wait stayed within 2~min of the test week. (2) \emph{Uncertainty:} at the nearest-to-target operating points described above, bootstrap 95\% intervals that resample whole sessions exclude zero for every model-versus-threshold difference in median idle wait. (3) \emph{No look-ahead:} for 300 sampled queries, replacing every record after the query time left all features unchanged, and the features computed by the live path matched the offline ones exactly on 1,020 sampled queries. (4) \emph{Stability:} on each of the five test days the miss rate at the 5\% target was 2.2--4.8\%.
+
+\section{Conclusion}\label{sec:conclusion}
+% [W] What was proposed: motivation and challenge revisited
+Patients can watch a hospital's queue display but cannot tell from it when to leave home, and predictors in the literature need data that patients do not have. We proposed \sysname{}, which uses only the public display and replaces the prediction of a call time with the decision to leave now.
+
+% [X] eXcel: where the scheme excels
+The scheme suits patients who wait at home or nearby, 5 to 60~min from the clinic. Its single control, the quantile level, lets a patient choose between a shorter wait and a lower chance of missing the turn, and its cost to the hospital is one public query per minute.
+
+% [Y] Yields: results in brief
+On eight weekdays never used in development, the 5\% target yielded miss rates of 3.5--5.1\%, a mean wait after arrival of 29--72~min against 109--164~min for arriving at opening time, and a median idle wait 8--18~min shorter than a fixed threshold when both are set nearest a 5\% miss rate.
+
+% [Z] Zen: conclusion, limitations and future work
+Public queue displays do not carry enough information to predict accurately when a patient will be called, but they carry enough to decide when to leave. The study is limited to one hospital, weekday daytime sessions, five weeks and simulated patients who leave at once and travel exactly $T$ minutes; a turn is the display reaching the number, not the consultation starting. The live notifier is not yet deployed, and offering the agent as a public service would first require consulting the hospital. Future work includes a field trial with real users through a messaging interface, independent confirmation of the pre-opening rule, Saturday and evening sessions, and other hospitals.
+
+\begin{thebibliography}{00}
+\bibitem{nhi2025} National Health Insurance Administration, ``Average outpatient visits per person and top 20 diseases, 2025,'' National Health Insurance Statistics, Taiwan, Sep. 2026 (in Chinese).
+% TODO verify: the 20.79% figure was read from the CNA report of Nov. 10, 2026 (https://www.cna.com.tw/news/aipl/202611100077.aspx); check it against the Department's own table.
+\bibitem{moi2026} Department of Household Registration, Ministry of the Interior, ``Population statistics, end of October 2026,'' Taiwan, Nov. 2026 (in Chinese), as reported by the Central News Agency, Nov. 10, 2026.
+\bibitem{ang2016} E. Ang, S. Kwasnick, M. Bayati, E. L. Plambeck, and M. Aratow, ``Accurate emergency department wait time prediction,'' \textit{Manuf. Serv. Oper. Manag.}, vol. 18, no. 1, pp. 141--156, 2016.
+\bibitem{senderovich2015} A. Senderovich, M. Weidlich, A. Gal, and A. Mandelbaum, ``Queue mining for delay prediction in multi-class service processes,'' \textit{Inf. Syst.}, vol. 53, pp. 278--295, 2015.
+\bibitem{shin2024} J. Shin, D. A. Lee, J. Kim, C. Lim, and B.-K. Choi, ``Dissatisfaction-considered waiting time prediction for outpatients with interpretable machine learning,'' \textit{Health Care Manag. Sci.}, vol. 27, no. 3, pp. 370--390, 2024.
+\bibitem{guo2025} L. L. Guo \textit{et al.}, ``Predicting waiting times for medical tasks in a pediatric hospital using machine learning: Comprehensive, retrospective, real-world study,'' \textit{JMIR Med. Inform.}, vol. 13, Art. no. e77297, 2025.
+\bibitem{pak2021} A. Pak, B. Gannon, and A. Staib, ``Predicting waiting time to treatment for emergency department patients,'' \textit{Int. J. Med. Inform.}, vol. 145, Art. no. 104303, 2021.
+\bibitem{chocron2024} E. Chocron, I. Cohen, and P. Feigin, ``Delay prediction for managing multiclass service systems: An investigation of queueing theory and machine learning approaches,'' \textit{IEEE Trans. Eng. Manag.}, vol. 71, pp. 4469--4479, 2024.
+\bibitem{koenker1978} R. Koenker and G. Bassett, ``Regression quantiles,'' \textit{Econometrica}, vol. 46, no. 1, pp. 33--50, 1978.
+\bibitem{arrow1951} K. J. Arrow, T. Harris, and J. Marschak, ``Optimal inventory policy,'' \textit{Econometrica}, vol. 19, no. 3, pp. 250--272, 1951.
+\bibitem{pedregosa2011} F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
