@@ -68,6 +68,6 @@ Local builds show blank boxes for the two MDPI logos because Ghostscript is not 
 
 - The red `[TODO: confirm …]` items in `engproc/main.pdf` are drafted declarations (contributions, funding, review board, consent, data availability, generative-AI disclosure, conflicts of interest). The authors must confirm or correct each one before submission.
 - `main_zhtw.tex` and the two extended abstracts still carry the 1 December text: no period B (27 November–11 December) and no deployment. The English paper and `abstract_ICEIB2027.txt` are current.
-- Decide whether the advisor is an author, and oral/poster and on-site/online presentation.
+- Decide oral or poster. Already decided: the advisor is not an author, and the presentation is online.
 
 Done on 23 December 2026: cut `engproc/main.pdf` from 10 to 8 pages; added the 11-weekday confirmation of the complete system and the deployment; checked the 20.79% population figure and the Chocron, Shin and Pak references against their records.
