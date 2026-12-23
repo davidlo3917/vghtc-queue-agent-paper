@@ -29,6 +29,8 @@ def tables(body, lang):
         if lang == "zh":  # MDPI captions end with a period (the English ones get theirs below)
             t, n = re.subn(r"(\\caption\{.*[^。])\}\n", r"\1。}\n", t)
             assert n == 1, n
+        if wide and lang == "en":  # let the wide table float so the text can fill the page (8-page limit)
+            t = t.replace("\\begin{table}[H]", "\\begin{table}[!htb]")
         assert t.count("\\hline") == 3, t.count("\\hline")
         for rule in ("\\toprule", "\\midrule", "\\bottomrule"):
             t = t.replace("\\hline", rule, 1)
@@ -43,8 +45,8 @@ def common(body):
     return body
 
 REFS = {
- "nhi2025": "National Health Insurance Administration. Average Outpatient Visits per Person and Top 20 Diseases, 2025 (in Chinese). Available online: \\url{https://www.nhi.gov.tw/ch/cp-6015-0907b-3023-1.html} (accessed on \\todo{day month year}).",
- "moi2026": "Department of Household Registration, Ministry of the Interior. Population Statistics, End of October 2026 (in Chinese), as reported by the Central News Agency on 10 November 2026. Available online: \\url{https://www.cna.com.tw/news/aipl/202611100077.aspx} (accessed on \\todo{day month year}).",
+ "nhi2025": "National Health Insurance Administration. Average Outpatient Visits per Person and Top 20 Diseases, 2025 (in Chinese). Available online: \\url{https://www.nhi.gov.tw/ch/cp-6015-0907b-3023-1.html} (accessed on 23 December 2026).",
+ "moi2026": "Department of Household Registration, Ministry of the Interior. Population Statistics, End of October 2026 (in Chinese), as reported by the Central News Agency on 10 November 2026. Available online: \\url{https://www.cna.com.tw/news/aipl/202611100077.aspx} (accessed on 23 December 2026).",
  "ang2016": "Ang, E.; Kwasnick, S.; Bayati, M.; Plambeck, E.L.; Aratow, M. Accurate emergency department wait time prediction. \\textit{Manuf. Serv. Oper. Manag.} \\textbf{2016}, \\textit{18}, 141--156.",
  "senderovich2015": "Senderovich, A.; Weidlich, M.; Gal, A.; Mandelbaum, A. Queue mining for delay prediction in multi-class service processes. \\textit{Inf. Syst.} \\textbf{2015}, \\textit{53}, 278--295. \\url{https://doi.org/10.1016/j.is.2015.03.010}.",
  "shin2024": "Shin, J.; Lee, D.A.; Kim, J.; Lim, C.; Choi, B.-K. Dissatisfaction-considered waiting time prediction for outpatients with interpretable machine learning. \\textit{Health Care Manag. Sci.} \\textbf{2024}, \\textit{27}, 370--390. \\url{https://doi.org/10.1007/s10729-024-09676-5}.",
@@ -98,7 +100,7 @@ EN_FRONT = r"""
 \firstnote{Presented at the 7th International Conference on Electronic Communications, Internet of Things and Big Data 2027 (ICEIB 2027), New Taipei, Taiwan, 23--25 April 2027.}
 
 %% The template asks for a single paragraph of about 100 words; the full six-sentence abstract is in ../main.tex.
-\abstract{Outpatient visits are routine in Taiwan, yet hospital queue displays give no indication of when a patient should leave home. However, point prediction of the call time from public display data saturates: on five weeks of minute-level records from \hospital{}, only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. To address this, we propose \sysname{}, which notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. On eight unseen weekdays with all parameters fixed in advance, patients who need not leave before calling begins missed their turn in 3.5--5.1\% of cases at a 5\% target, and their mean wait after arrival fell from 109--164~min to 29--72~min.}
+\abstract{Hospital queue displays show which number is being served but not when a patient should leave home. Using minute-level public display records from \hospital{}, we find that point prediction of the call time saturates: only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. We therefore propose \sysname{}, a patient-side agent that notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. With all parameters fixed in advance, on eight unseen weekdays the 5\% target gave miss rates of 3.5--5.1\% and cut the mean wait after arrival from 109--164~min to 29--72~min. On eleven further weekdays, the complete system met its 5\% and 10\% targets for every travel time from 5 to 60~min.}
 
 \keyword{outpatient waiting time; queue display; quantile regression; gradient boosting; decision support}
 
@@ -128,33 +130,20 @@ ZH_FRONT = r"""
 BACK = r"""
 \vspace{6pt}
 
-%% Back matter required by the template. Every item below is the authors' own declaration: replace each TODO.
-\authorcontributions{\todo{CRediT statement, e.g., ``Conceptualization, X.X. and Y.Y.; methodology, X.X.; software, X.X.; validation, X.X.; formal analysis, X.X.; data curation, X.X.; writing---original draft preparation, X.X.; writing---review and editing, X.X.; supervision, X.X. All authors have read and agreed to the published version of the manuscript.''}}
+%% Back matter required by the template. Items in red are the authors' own declarations: confirm or correct each one.
+\authorcontributions{\todo{confirm} Conceptualization, C.-W.L., P.-J.C. and C.-C.C.; methodology, C.-W.L. and P.-J.C.; software, C.-W.L. and P.-J.C.; validation, P.-J.C. and C.-C.C.; data curation, C.-W.L.; writing, C.-W.L., P.-J.C. and C.-C.C. All authors have read and agreed to the published version of the manuscript.}
 
-\funding{\todo{``This research received no external funding'' or ``This research was funded by NAME OF FUNDER, grant number XXX''.}}
+\funding{\todo{confirm} This research received no external funding.}
 
-\institutionalreview{\todo{Suggested, for the authors to confirm: ``Not applicable.'' The study used only publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}}
+\institutionalreview{\todo{confirm} Not applicable. The study used publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}
 
-\informedconsent{\todo{Suggested, for the authors to confirm: ``Not applicable.''}}
+\informedconsent{\todo{confirm} Not applicable.}
 
-\dataavailability{\todo{State where the collected display records and the analysis code can be obtained, or why they are not shared.}}
+\dataavailability{\todo{confirm} The code is available at \url{https://github.com/davidlo3917/vghtc-queue-agent}. The display records are available from the corresponding author on reasonable request.}
 
-\acknowledgments{\todo{The template requires disclosing any use of generative AI: ``During the preparation of this manuscript, the authors used [tool name, version information] for the purposes of [description of use]. The authors have reviewed and edited the output and take full responsibility for the content of this publication.'' Add other acknowledgments here, or delete this section if none apply.}}
+\acknowledgments{\todo{confirm tool, version and scope} During the preparation of this manuscript, the authors used Claude (Anthropic) for programming assistance, drafting and language editing. The authors have reviewed and edited the output and take full responsibility for the content of this publication.}
 
-\conflictsofinterest{\todo{Suggested, for the authors to confirm: ``The authors declare no conflicts of interest.''}}
-
-\abbreviations{Abbreviations}{
-The following abbreviations are used in this manuscript:\\
-
-\noindent
-\begin{tabular}{@{}ll}
-AUC & Area under the receiver operating characteristic curve\\
-GRU & Gated recurrent unit\\
-HIS & Hospital information system\\
-MAE & Mean absolute error\\
-MedAE & Median absolute error
-\end{tabular}
-}
+\conflictsofinterest{\todo{confirm} The authors declare no conflicts of interest.}
 
 \begin{adjustwidth}{-\extralength}{0cm}
 \reftitle{%(reftitle)s}
@@ -194,7 +183,7 @@ for name in ("main.tex", "main_zhtw.tex"):
         body = body.replace("Fig.~\\ref", "Figure~\\ref")
         body = rep(body, "Differentiating \\eqref{eq:cost}", "Differentiating Equation~\\eqref{eq:cost}")
         body = rep(body, "the baseline estimate \\eqref{eq:baseline}", "the baseline estimate of Equation~\\eqref{eq:baseline}")
-        body = rep(body, "and the baseline \\eqref{eq:baseline})", "and the baseline of Equation~\\eqref{eq:baseline})")
+        body = rep(body, "are the baseline \\eqref{eq:baseline}", "are the baseline of Equation~\\eqref{eq:baseline}")
         body = rep(body, "Baseline \\eqref{eq:baseline} &", "Baseline, Equation~\\eqref{eq:baseline} &")
         # theorem-like blocks use the class's own environments
         body = rep(body, "\\textit{Proposition 1.} If $X_t$", "\\begin{Proposition}\nIf $X_t$")
@@ -205,17 +194,17 @@ for name in ("main.tex", "main_zhtw.tex"):
         # MDPI captions: sentence case, closing period
         body = rep(body, "\\caption{Comparison of Approaches from the Viewpoint of a Patient at Home}", "\\caption{Comparison of approaches from the viewpoint of a patient at home.}")
         body = rep(body, "\\caption{Point Prediction on the Test Week (minutes)}", "\\caption{Point prediction on the test week (minutes).}")
-        body = rep(body, "\\caption{Miss Rate (\\%) / Median Idle Wait (min) on Eight Unseen Weekdays}", "\\caption{Miss rate (\\%)/median idle wait (min) on eight unseen weekdays.}")
-        MON = {"Oct": "October", "Nov": "November"}
-        body = re.sub(r"(Oct|Nov)\.~(\d+)--(Oct|Nov)\.~(\d+)", lambda m: f"{m[2]}~{MON[m[1]]}--{m[4]}~{MON[m[3]]}", body)
-        body = re.sub(r"(Oct|Nov)\.~(\d+) to (Oct|Nov)\.~(\d+), (\d{4})", lambda m: f"{m[2]}~{MON[m[1]]} to {m[4]}~{MON[m[3]]} {m[5]}", body)
-        body = re.sub(r"(Oct|Nov)\.~(\d+)--(\d+)", lambda m: f"{m[2]}--{m[3]}~{MON[m[1]]}", body)
-        body = re.sub(r"(Oct|Nov)\.~(\d+)", lambda m: f"{m[2]}~{MON[m[1]]}", body)
-        assert not re.search(r"(Oct|Nov)\.", body)
+        body = rep(body, "\\caption{Miss Rate (\\%) / Median Idle Wait (min) on Unseen Weekdays}", "\\caption{Miss rate (\\%)/median idle wait (min) on unseen weekdays. Period A: 17--26 November; period B: 27 November--11 December 2026.}")
+        MON = {"Oct": "October", "Nov": "November", "Dec": "December"}
+        body = re.sub(r"(Oct|Nov|Dec)\.~(\d+)--(Oct|Nov|Dec)\.~(\d+)", lambda m: f"{m[2]}~{MON[m[1]]}--{m[4]}~{MON[m[3]]}", body)
+        body = re.sub(r"(Oct|Nov|Dec)\.~(\d+) to (Oct|Nov|Dec)\.~(\d+), (\d{4})", lambda m: f"{m[2]}~{MON[m[1]]} to {m[4]}~{MON[m[3]]} {m[5]}", body)
+        body = re.sub(r"(Oct|Nov|Dec)\.~(\d+)--(\d+)", lambda m: f"{m[2]}--{m[3]}~{MON[m[1]]}", body)
+        body = re.sub(r"(Oct|Nov|Dec)\.~(\d+)", lambda m: f"{m[2]}~{MON[m[1]]}", body)
+        assert not re.search(r"(Oct|Nov|Dec)\.", body)
         names = "\\newcommand{\\hospital}{Taichung Veterans General Hospital}\n\\newcommand{\\sysname}{Queue Agent}"
         head = HEAD % dict(name=name, langnote="English version", engine="pdfLaTeX", tikzextra="", langsetup="", names=names)
         front, reftitle = EN_FRONT, "References"
-    bib = "\n".join((("% TODO verify: the 20.79% figure was read from the CNA report; check it against the Department's own table.\n" if k == "moi2026" else "")
+    bib = "\n".join((("")
                      + f"\\bibitem{{{k}}} {REFS[k]}") for k in keys)
     out = head + front + body.rstrip() + "\n" + BACK % dict(reftitle=reftitle, bib=bib)
     open(f"{OUT}/{name}", "w", encoding="utf-8").write(out)
