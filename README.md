@@ -15,7 +15,7 @@ Target venue: [ICEIB 2027](https://www.iceib.asia), Tamkang University, New Taip
 | `engproc/main.tex`, `engproc/main_zhtw.tex` | The same two papers in the MDPI *Engineering Proceedings* format the conference uses | **No**: generated, see below |
 | `engproc/abstract_ICEIB2027.tex` | Two-page English extended abstract, MDPI format | Yes |
 | `engproc/abstract_ICEIB2027_zhtw.tex` | Chinese version of the abstract, for internal use | Yes |
-| `engproc/abstract_ICEIB2027.txt` | Paste-ready title, authors, keywords, and the short (133-word) and full (258-word) abstracts for the submission form | Yes, keep in step with the `.tex` files |
+| `engproc/abstract_ICEIB2027.txt` | Paste-ready title, authors, keywords, and the short (133-word) and full (255-word) abstracts for the submission form | Yes, keep in step with the `.tex` files |
 | `engproc/Definitions/` | MDPI's official LaTeX class, unmodified | No |
 | `Engineering_proceedings_Template.docx` | The conference's Word template, kept as the format reference | No |
 | `tools/` | Conversion and build scripts | |
@@ -66,7 +66,6 @@ Local builds show blank boxes for the two MDPI logos because Ghostscript is not 
 
 ## Open items (as of 23 December 2026)
 
-- The red `[TODO: confirm …]` items in `engproc/main.pdf` are drafted declarations (contributions, funding, review board, consent, data availability, generative-AI disclosure, conflicts of interest). The authors must confirm or correct each one before submission.
 - `main_zhtw.tex` and the two extended abstracts still carry the 1 December text: no period B (27 November–11 December) and no deployment. The English paper and `abstract_ICEIB2027.txt` are current.
 - Decide oral or poster. Already decided: the advisor is not an author, and the presentation is online.
 

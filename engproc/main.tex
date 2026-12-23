@@ -1,7 +1,6 @@
 % main.tex: English version in the MDPI Engineering Proceedings format (Engineering_proceedings_Template.docx).
 % Generated from ../main.tex (IEEE format); the body text is the same. Compile with pdfLaTeX.
 % The Definitions/ folder is MDPI's official LaTeX class and must stay next to this file.
-% Red [TODO: ...] items in the PDF need the authors' input before submission.
 \documentclass[engproc,proceedingpaper,submit,moreauthors]{Definitions/mdpi}
 \firstpage{1}
 \makeatletter
@@ -38,7 +37,7 @@
 \firstnote{Presented at the 7th International Conference on Electronic Communications, Internet of Things and Big Data 2027 (ICEIB 2027), New Taipei, Taiwan, 23--25 April 2027.}
 
 %% The template asks for a single paragraph of about 100 words; the full six-sentence abstract is in ../main.tex.
-\abstract{Hospital queue displays show which number is being served but not when a patient should leave home. Using minute-level public display records from \hospital{}, we find that point prediction of the call time saturates: only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. We therefore propose \sysname{}, a patient-side agent that notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. With all parameters fixed in advance, on eight unseen weekdays the 5\% target gave miss rates of 3.5--5.1\% and cut the mean wait after arrival from 109--164~min to 29--72~min. On eleven further weekdays, the complete system met its 5\% and 10\% targets for every travel time from 5 to 60~min.}
+\abstract{Hospital queue displays show which number is being served but not when a patient should leave home. Using minute-level public display records from \hospital{}, we find that point prediction of the call time saturates: only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. We therefore propose \sysname{}, a patient-side agent that notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. With parameters fixed before each evaluation, on eight unseen weekdays the 5\% target gave miss rates of 3.5--5.1\% and cut the mean wait after arrival from 109--164~min to 29--72~min. On eleven further weekdays, the complete system met its 5\% and 10\% targets for every travel time from 5 to 60~min.}
 
 \keyword{outpatient waiting time; queue display; quantile regression; gradient boosting; decision support}
 
@@ -58,7 +57,7 @@ In the literature, announcing waiting times has progressed from rolling averages
 None of these fits the patient at home. Queueing and learning models need internal data and are trained per hospital. Their treatment of uncertainty protects against announcing too short a wait, whereas the leave-home decision carries the opposite risk: leaving late means missing the turn. Fixed-gap reminders use public data but ignore pace, skipped numbers and stalls.
 
 % [K] Keypoint
-Our key idea is to stop predicting when a number will be called and to decide instead whether the patient should leave now. We make four contributions. (1) We collect a seven-week, minute-level dataset of one hospital's public queue displays and quantify why ``numbers ahead'' is not ``people ahead.'' (2) We show that point prediction from such data is limited by information rather than by the model. (3) We propose a leave-home rule that compares a low quantile of the remaining time with the travel time, so that the quantile level acts as a miss-rate control. (4) We evaluate the rule on two periods with all parameters fixed beforehand, and deploy it as a deterministic agent on a messaging platform that costs the hospital one query per minute.
+Our key idea is to stop predicting when a number will be called and to decide instead whether the patient should leave now. We make four contributions. (1) We collect a seven-week, minute-level dataset of one hospital's public queue displays and quantify why ``numbers ahead'' is not ``people ahead.'' (2) We show that point prediction from such data is limited by information rather than by the model. (3) We propose a leave-home rule that compares a low quantile of the remaining time with the travel time, so that the quantile level acts as a miss-rate control. (4) We evaluate the rule on two unseen periods, with parameters fixed before each, and deploy it as a deterministic agent on a messaging platform that costs the hospital one query per minute.
 
 % [L] List the organization
 Section~\ref{sec:related} reviews related work, Section~\ref{sec:scheme} presents the proposed scheme, Section~\ref{sec:sim} reports the experiments, and Section~\ref{sec:conclusion} concludes.
@@ -99,7 +98,7 @@ A subscription is a tuple $(s, N, T, q)$: a clinic session $s$ (a room and a hal
 
 \subsection{Observations Behind the Design}\label{sec:obs}
 % [PB] Based on / background / benefit
-A collector queries the public endpoint behind the display once a minute, the rate at which the page refreshes itself, and stores a row only when a room's state changes: the current number, the last registered number, the count of checked-in patients waiting, the latest passed-number call, the physician and a free-text notice. No login is needed and no patient identifier is present; the page's separate registration lookup, which takes a personal identifier, is not used. From 22~October to 12~December 2026, the collector stored about 538,000 display changes from 8,920 sessions of 782 physicians; through 26~November, 30 of its 27,611 polls had failed. Three regularities, measured on sessions through 16~November, shape the design.
+A collector queries the public endpoint behind the display once a minute, the rate at which the page refreshes itself, and stores a row only when a room's state changes: the current number, the last registered number, the count of checked-in patients waiting, the latest passed-number call, the physician and a free-text notice. No login is needed and no patient identifier is present; the page's separate registration lookup, which takes a personal identifier, is not used. From 22~October to 12~December 2026, the collector stored about 538,000 display changes from 8,920 sessions of 782 physicians; through 26~November, 30 of its 27,611 polls had failed. Three regularities shape the design. They are measured on the 4,014 sessions through 16~November, evening and Saturday sessions included, except re-entry, which uses the 3,887 weekday daytime ones.
 
 \textit{Numbers ahead is not people ahead.} The display skips numbers whose holders have not checked in. Among the numbers not yet called, the median share of patients already checked in is only 16\% (90th percentile 56\%).
 
@@ -229,7 +228,7 @@ Boosting, more features, daily refit & -- & 19.49 & 48\% \\
 \end{tabularx}
 \end{table}
 
-\textit{Where the gain comes from.} With every rule's trade-off curve on the test week interpolated to a 5\% miss rate, and $T=30$, the median idle wait is 127~min for arriving at opening, 78~min for deciding once at opening, 57 and 53~min for a fixed threshold checked every 15~min and continuously, 47~min for the baseline quantile and 42~min for the model. Most of the gain comes from monitoring the display; physician history and real-time state add the rest.
+\textit{Where the gain comes from.} With every rule's trade-off curve on the test week (1,215 sessions, 26,115 simulated patients) interpolated to a 5\% miss rate, and $T=30$, the median idle wait is 127~min for arriving at opening, 78~min for deciding once at opening, 57 and 53~min for a fixed threshold checked every 15~min and continuously, 47~min for the baseline quantile and 42~min for the model. Most of the gain comes from monitoring the display; physician history and real-time state add the rest.
 
 \textit{The decision rule holds on unseen days (period A).} The realized miss rates are 3.5--5.1\% and 7.9--9.1\% for the two targets (Table~\ref{tab:replay}). Because the two rules land on different miss rates, we also move each rule to the grid point whose miss rate on these days is nearest the target; this matching is post hoc and serves only the comparison. The model's median idle wait is then 8--18~min (5\%) and 6--17~min (10\%) below the fixed threshold; interpolating both trade-off curves to exactly 10\% narrows the gap to 6--13~min. Figure~\ref{fig:wait} shows the mean wait after arrival: with the 5\% target it is 29--72~min, against 53--79~min for deciding once at opening and 109--164~min for arriving at opening. Under another criterion, the shortest mean wait subject to a 1\% cap on arriving after the session may have closed, neither rule is consistently better ($-8.5$ to $+2.7$~min); we therefore compare at matched miss rates.
 
@@ -284,27 +283,27 @@ Patients can watch a hospital's queue display but cannot tell from it when to le
 % [X] eXcel: where the scheme excels
 Its single control, the quantile level, lets a patient choose between a shorter wait and a lower chance of missing the turn.
 % [Y] Yields: results in brief
-On weekdays never used to choose its settings, the rule kept miss rates at or near its targets, cut the mean wait after arrival from 109--164~min to 29--72~min at the 5\% target, and shortened the median idle wait by 8--18~min against a fixed threshold near a 5\% miss rate.
+On weekdays not used to choose its settings, the rule kept miss rates at or near its targets, cut the mean wait after arrival from 109--164~min to 29--72~min at the 5\% target, and shortened the median idle wait by 8--18~min against a fixed threshold near a 5\% miss rate.
 
 % [Z] Zen: conclusion, limitations and future work
 Public queue displays do not carry enough information to predict accurately when a patient will be called, but they carry enough to decide when to leave. The study is limited to one hospital, weekday daytime sessions, and simulated patients who leave at once and travel exactly $T$ minutes; a turn is the display reaching the number, not the consultation starting. The agent is deployed, but its effect on real patients has not been measured, and offering it as a public service would first require consulting the hospital. Future work includes a field trial, Saturday and evening sessions, and other hospitals.
 
 \vspace{6pt}
 
-% Back matter required by the template. Items in red are the authors' own declarations: confirm or correct each one.
-\authorcontributions{\todo{confirm} Conceptualization, C.-W.L., P.-J.C. and C.-C.C.; methodology, C.-W.L. and P.-J.C.; software, C.-W.L. and P.-J.C.; validation, P.-J.C. and C.-C.C.; data curation, C.-W.L.; writing, C.-W.L., P.-J.C. and C.-C.C. All authors have read and agreed to the published version of the manuscript.}
+% Back matter required by the template. The authors confirmed these declarations on 23 December 2026.
+\authorcontributions{Conceptualization, C.-W.L., P.-J.C. and C.-C.C.; methodology, C.-W.L. and P.-J.C.; software, C.-W.L. and P.-J.C.; validation, P.-J.C. and C.-C.C.; data curation, C.-W.L.; writing, C.-W.L., P.-J.C. and C.-C.C. All authors have read and agreed to the published version of the manuscript.}
 
-\funding{\todo{confirm} This research received no external funding.}
+\funding{This research received no external funding.}
 
-\institutionalreview{\todo{confirm} Not applicable. The study used publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}
+\institutionalreview{Not applicable. The study used publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}
 
-\informedconsent{\todo{confirm} Not applicable.}
+\informedconsent{Not applicable.}
 
-\dataavailability{\todo{confirm} The code is available at \url{https://github.com/davidlo3917/vghtc-queue-agent}. The display records are available from the corresponding author on reasonable request.}
+\dataavailability{The code is available at \url{https://github.com/davidlo3917/vghtc-queue-agent}. The display records are available from the corresponding author on reasonable request.}
 
-\acknowledgments{\todo{confirm tool, version and scope} During the preparation of this manuscript, the authors used Claude (Anthropic) for programming assistance, drafting and language editing. The authors have reviewed and edited the output and take full responsibility for the content of this publication.}
+\acknowledgments{During the preparation of this manuscript, the authors used Claude (Anthropic) for programming assistance, drafting and language editing. The authors have reviewed and edited the output and take full responsibility for the content of this publication.}
 
-\conflictsofinterest{\todo{confirm} The authors declare no conflicts of interest.}
+\conflictsofinterest{The authors declare no conflicts of interest.}
 
 \begin{adjustwidth}{-\extralength}{0cm}
 \reftitle{References}

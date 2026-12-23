@@ -62,7 +62,6 @@ REFS = {
 HEAD = r"""%% %(name)s: %(langnote)s in the MDPI Engineering Proceedings format (Engineering_proceedings_Template.docx).
 %% Generated from ../%(name)s (IEEE format); the body text is the same. Compile with %(engine)s.
 %% The Definitions/ folder is MDPI's official LaTeX class and must stay next to this file.
-%% Red [TODO: ...] items in the PDF need the authors' input before submission.
 \documentclass[engproc,proceedingpaper,submit,moreauthors]{Definitions/mdpi}
 \firstpage{1}
 \makeatletter
@@ -100,7 +99,7 @@ EN_FRONT = r"""
 \firstnote{Presented at the 7th International Conference on Electronic Communications, Internet of Things and Big Data 2027 (ICEIB 2027), New Taipei, Taiwan, 23--25 April 2027.}
 
 %% The template asks for a single paragraph of about 100 words; the full six-sentence abstract is in ../main.tex.
-\abstract{Hospital queue displays show which number is being served but not when a patient should leave home. Using minute-level public display records from \hospital{}, we find that point prediction of the call time saturates: only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. We therefore propose \sysname{}, a patient-side agent that notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. With all parameters fixed in advance, on eight unseen weekdays the 5\% target gave miss rates of 3.5--5.1\% and cut the mean wait after arrival from 109--164~min to 29--72~min. On eleven further weekdays, the complete system met its 5\% and 10\% targets for every travel time from 5 to 60~min.}
+\abstract{Hospital queue displays show which number is being served but not when a patient should leave home. Using minute-level public display records from \hospital{}, we find that point prediction of the call time saturates: only 48\% of a tuned gradient-boosting model's predictions fall within $\pm$10~min. We therefore propose \sysname{}, a patient-side agent that notifies the patient once a low quantile of the remaining time, estimated by gradient-boosted quantile regression, no longer exceeds the travel time. With parameters fixed before each evaluation, on eight unseen weekdays the 5\% target gave miss rates of 3.5--5.1\% and cut the mean wait after arrival from 109--164~min to 29--72~min. On eleven further weekdays, the complete system met its 5\% and 10\% targets for every travel time from 5 to 60~min.}
 
 \keyword{outpatient waiting time; queue display; quantile regression; gradient boosting; decision support}
 
@@ -130,20 +129,20 @@ ZH_FRONT = r"""
 BACK = r"""
 \vspace{6pt}
 
-%% Back matter required by the template. Items in red are the authors' own declarations: confirm or correct each one.
-\authorcontributions{\todo{confirm} Conceptualization, C.-W.L., P.-J.C. and C.-C.C.; methodology, C.-W.L. and P.-J.C.; software, C.-W.L. and P.-J.C.; validation, P.-J.C. and C.-C.C.; data curation, C.-W.L.; writing, C.-W.L., P.-J.C. and C.-C.C. All authors have read and agreed to the published version of the manuscript.}
+%% Back matter required by the template. The authors confirmed these declarations on 23 December 2026.
+\authorcontributions{Conceptualization, C.-W.L., P.-J.C. and C.-C.C.; methodology, C.-W.L. and P.-J.C.; software, C.-W.L. and P.-J.C.; validation, P.-J.C. and C.-C.C.; data curation, C.-W.L.; writing, C.-W.L., P.-J.C. and C.-C.C. All authors have read and agreed to the published version of the manuscript.}
 
-\funding{\todo{confirm} This research received no external funding.}
+\funding{This research received no external funding.}
 
-\institutionalreview{\todo{confirm} Not applicable. The study used publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}
+\institutionalreview{Not applicable. The study used publicly displayed queue numbers, which contain no patient identifiers, and simulated patients.}
 
-\informedconsent{\todo{confirm} Not applicable.}
+\informedconsent{Not applicable.}
 
-\dataavailability{\todo{confirm} The code is available at \url{https://github.com/davidlo3917/vghtc-queue-agent}. The display records are available from the corresponding author on reasonable request.}
+\dataavailability{The code is available at \url{https://github.com/davidlo3917/vghtc-queue-agent}. The display records are available from the corresponding author on reasonable request.}
 
-\acknowledgments{\todo{confirm tool, version and scope} During the preparation of this manuscript, the authors used Claude (Anthropic) for programming assistance, drafting and language editing. The authors have reviewed and edited the output and take full responsibility for the content of this publication.}
+\acknowledgments{During the preparation of this manuscript, the authors used Claude (Anthropic) for programming assistance, drafting and language editing. The authors have reviewed and edited the output and take full responsibility for the content of this publication.}
 
-\conflictsofinterest{\todo{confirm} The authors declare no conflicts of interest.}
+\conflictsofinterest{The authors declare no conflicts of interest.}
 
 \begin{adjustwidth}{-\extralength}{0cm}
 \reftitle{%(reftitle)s}
